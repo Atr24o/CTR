@@ -1,25 +1,27 @@
 // login.js
-function login() {
+async function login() {
     const email = document.getElementById('email').value.trim();
     const senha = document.getElementById('senha').value;
 
     if (!email || !senha) {
-        alert('❌ Preencha todos os campos!');
+        await alert('❌ Preencha todos os campos!');
         return;
     }
 
     try {
-        // Autentica usando o sistema de armazenamento local
-        const usuario = storage.autenticarUsuario(email, senha);
+        const resultado = await apiRequest('/login', {
+            method: 'POST',
+            body: { email, senha }
+        });
+        const usuario = resultado.usuario;
 
-        // Faz login (salva sessão)
         storage.fazerLogin(usuario);
 
-        alert('✅ Login realizado com sucesso!\nBem-vindo, ' + usuario.nome + '!');
+        await alert('✅ Login realizado com sucesso!\nBem-vindo, ' + usuario.nome + '!');
         window.location.href = 'Main_page.html';
 
     } catch (error) {
-        alert('❌ Erro: ' + error.message);
+        await alert('❌ Erro: ' + error.message);
         console.error('Erro no login:', error);
     }
 }

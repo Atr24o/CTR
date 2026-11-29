@@ -62,15 +62,15 @@ async function aceitarConvite(conviteId) {
         const data = await response.json();
 
         if (response.ok) {
-            alert('✅ ' + data.mensagem);
+            await alert('✅ ' + data.mensagem);
             return true;
         } else {
-            alert('❌ ' + data.erro);
+            await alert('❌ ' + data.erro);
             return false;
         }
     } catch (error) {
         console.error('Erro:', error);
-        alert('❌ Erro de conexão');
+        await alert('❌ Erro de conexão');
         return false;
     }
 }
@@ -89,15 +89,15 @@ async function recusarConvite(conviteId) {
         const data = await response.json();
 
         if (response.ok) {
-            alert('✅ ' + data.mensagem);
+            await alert('✅ ' + data.mensagem);
             return true;
         } else {
-            alert('❌ ' + data.erro);
+            await alert('❌ ' + data.erro);
             return false;
         }
     } catch (error) {
         console.error('Erro:', error);
-        alert('❌ Erro de conexão');
+        await alert('❌ Erro de conexão');
         return false;
     }
 }
@@ -105,7 +105,7 @@ async function recusarConvite(conviteId) {
 // ===== CANCELAR CONVITE (quem enviou) =====
 async function cancelarConvite(conviteId) {
     try {
-        const confirmacao = confirm('Deseja cancelar este convite?');
+        const confirmacao = await confirmarPopup('Deseja cancelar este convite?');
         if (!confirmacao) return false;
 
         const response = await fetch(`${API_URL}/convites/${conviteId}`, {
@@ -116,15 +116,15 @@ async function cancelarConvite(conviteId) {
         const data = await response.json();
 
         if (response.ok) {
-            alert('✅ ' + data.mensagem);
+            await alert('✅ ' + data.mensagem);
             return true;
         } else {
-            alert('❌ ' + data.erro);
+            await alert('❌ ' + data.erro);
             return false;
         }
     } catch (error) {
         console.error('Erro:', error);
-        alert('❌ Erro de conexão');
+        await alert('❌ Erro de conexão');
         return false;
     }
 }

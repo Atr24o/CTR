@@ -303,6 +303,15 @@ p{
     background: #785d50 !important;
 }
 
+#grupos > .excluir-equipe {
+    border-color: #983d3b !important;
+    background: #983d3b !important;
+}
+
+#grupos > .excluir-equipe:hover {
+    background: #702c2b !important;
+}
+
 @media (max-width: 768px) {
     #grupo {
         position: static;

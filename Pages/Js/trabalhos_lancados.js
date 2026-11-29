@@ -1,767 +1,604 @@
-// trabalhos_lancados.js - Funções para gerenciar trabalhos
-
 let equipeAtual = null;
+let usuarioAtual = null;
+let equipeAtualDados = null;
+let trabalhos = [];
 let trabalhoSelecionado = null;
+let membrosEquipe = [];
 
-// ===== INICIALIZAÇÃO =====
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('🚀 Página Trabalhos Lançados carregada');
-    redirecionarSeNaoLogado();
+document.addEventListener('DOMContentLoaded', inicializarTrabalhos);
 
-    const usuarioLogado = storage.getUsuarioLogado();
-    atualizarBotaoUsuario(usuarioLogado);
+async function inicializarTrabalhos() {
+    if (!await redirecionarSeNaoLogado()) return;
 
-    // Busca equipe atual
+    usuarioAtual = storage.getUsuarioLogado();
+    atualizarBotaoUsuario(usuarioAtual);
     equipeAtual = localStorage.getItem('equipeAtual');
     if (!equipeAtual) {
-        alert('❌ Nenhuma equipe selecionada!');
+        await alert('❌ Nenhuma equipe selecionada!');
         window.location.href = 'Entrar_Equipes.html';
         return;
     }
 
-    verificarSeEhLider();
-    carregarTrabalhos();
-    configurarFiltros();
-});
-
-function atualizarBotaoUsuario(usuario) {
-    const botaoUser = document.getElementById('user');
-    if (botaoUser && usuario) {
-        botaoUser.setAttribute('data-text', usuario.nome || 'Usuário');
+    try {
+        [equipeAtualDados, membrosEquipe] = await Promise.all([
+            apiRequest('/equipes/' + equipeAtual),
+            apiRequest('/equipes/' + equipeAtual + '/membros')
+        ]);
+        configurarPermissoesEquipe();
+        configurarEventos();
+        await carregarTrabalhos();
+    } catch (error) {
+        await alert('❌ Não foi possível carregar os trabalhos: ' + error.message);
     }
 }
 
-// ===== VERIFICAR SE É LÍDER =====
-function verificarSeEhLider() {
-    const usuarioLogado = storage.getUsuarioLogado();
-    const equipe = storage.getEquipePorId(equipeAtual);
+function atualizarBotaoUsuario(usuario) {
+    const botao = document.getElementById('user');
+    if (botao && usuario) botao.setAttribute('data-text', usuario.nome || 'Usuário');
+}
 
-    if (equipe && equipe.liderId === usuarioLogado.id) {
-        // É líder - mostra botões de gerenciamento
-        const btnGerenciar = document.getElementById('btn-gerenciar-membros');
-        if (btnGerenciar) {
-            btnGerenciar.style.display = 'inline-block';
-            btnGerenciar.onclick = abrirModalMembros;
-        }
+function ehLider() {
+    return Boolean(usuarioAtual && equipeAtualDados &&
+        Number(equipeAtualDados.criador_id) === Number(usuarioAtual.id));
+}
 
-        // Mostra botão de criar trabalho
-        const linkNovoTrabalho = document.getElementById('link-novo-trabalho');
-        if (linkNovoTrabalho) {
-            linkNovoTrabalho.style.display = 'block';
-        }
-    } else {
-        // Não é líder - esconde botões
-        const btnGerenciar = document.getElementById('btn-gerenciar-membros');
-        if (btnGerenciar) {
-            btnGerenciar.style.display = 'none';
-        }
+function configurarPermissoesEquipe() {
+    if (!ehLider()) return;
+    const linkNovo = document.getElementById('link-novo-trabalho');
+    const botaoMembros = document.getElementById('btn-gerenciar-membros');
+    if (linkNovo) linkNovo.style.display = '';
+    if (botaoMembros) {
+        botaoMembros.style.display = '';
+        botaoMembros.addEventListener('click', abrirModalMembros);
+    }
+}
 
-        const linkNovoTrabalho = document.getElementById('link-novo-trabalho');
-        if (linkNovoTrabalho) {
-            linkNovoTrabalho.style.display = 'none';
-        }
+function configurarEventos() {
+    document.getElementById('filtro-status')
+        ?.addEventListener('change', filtrarTrabalhos);
+
+    const formularioEnvio = document.getElementById('form-envio-etapa');
+    if (formularioEnvio) formularioEnvio.addEventListener('submit', enviarEtapa);
+
+    document.getElementById('adicionar-etapa-edicao')
+        ?.addEventListener('click', adicionarEtapaEdicao);
+    document.getElementById('salvar-etapas')
+        ?.addEventListener('click', salvarEtapas);
+
+    document.querySelectorAll('[data-fechar-modal]').forEach(botao => {
+        botao.addEventListener('click', () => fecharModal(botao.dataset.fecharModal));
+    });
+    document.querySelectorAll('.modal').forEach(modal => {
+        modal.addEventListener('click', evento => {
+            if (evento.target === modal) modal.style.display = 'none';
+        });
+    });
+    document.querySelectorAll('#modal-detalhes .fechar-modal')
+        .forEach(botao => botao.addEventListener('click', () => fecharModal('modal-detalhes')));
+}
+
+async function carregarTrabalhos() {
+    trabalhos = await apiRequest('/equipes/' + equipeAtual + '/trabalhos');
+    renderizarTrabalhos();
+}
+
+function nomeResponsavel(trabalho) {
+    const membro = membrosEquipe.find(item =>
+        Number(item.usuario_id) === Number(trabalho.responsavel_id));
+    return membro && membro.usuario ? membro.usuario.nome : 'Membro da equipe';
+}
+
+function formatarData(valor) {
+    if (!valor) return 'Sem data';
+    const data = new Date(valor + (valor.length === 10 ? 'T00:00:00' : ''));
+    return Number.isNaN(data.getTime()) ? escaparHTML(valor) : data.toLocaleDateString('pt-BR');
+}
+
+function statusDoTrabalho(trabalho) {
+    if (trabalho.status !== 'concluido' && trabalho.data_entrega) {
+        const entrega = new Date(trabalho.data_entrega + 'T23:59:59');
+        if (!Number.isNaN(entrega.getTime()) && entrega < new Date()) return 'atrasado';
+    }
+    return trabalho.status;
+}
+
+function textoStatus(status) {
+    return {
+        pendente: 'Pendente',
+        em_andamento: 'Em andamento',
+        concluido: 'Concluído',
+        atrasado: 'Atrasado'
+    }[status] || 'Pendente';
+}
+
+function renderizarTrabalhos() {
+    const container = document.getElementById('lista-trabalhos');
+    if (!container) return;
+    if (!trabalhos.length) {
+        container.innerHTML = '<p class="lista-vazia">Ainda não há trabalhos nesta equipe.</p>';
+        return;
     }
 
-    // Verifica se o usuário é membro da equipe
-    if (equipe) {
-        const ehMembro = equipe.membros.some(m => m.usuarioId === usuarioLogado.id);
-        if (!ehMembro) {
-            alert('❌ Você não faz parte desta equipe!');
-            window.location.href = 'Entrar_Equipes.html';
+    container.innerHTML = '';
+    trabalhos.forEach(trabalho => {
+        const status = statusDoTrabalho(trabalho);
+        const etapas = trabalho.etapas || [];
+        const aprovadas = etapas.filter(etapa => etapa.status === 'aprovada').length;
+        const aguardando = etapas.some(etapa => etapa.status === 'em_analise');
+        const souResponsavel = Number(trabalho.responsavel_id) === Number(usuarioAtual.id);
+        const progresso = Math.max(0, Math.min(100, Number(trabalho.percentual) || 0));
+        const card = document.createElement('article');
+        card.className = 'trabalho-card';
+        card.dataset.status = status;
+        card.innerHTML = `
+            <div class="trabalho-header">
+                <h3>${escaparHTML(trabalho.titulo)}</h3>
+                <span class="status ${escaparHTML(status)}">${textoStatus(status)}</span>
+            </div>
+            <div class="trabalho-info">
+                <p><strong>Responsável:</strong> ${escaparHTML(nomeResponsavel(trabalho))}</p>
+                <p><strong>Data de entrega:</strong> ${formatarData(trabalho.data_entrega)}</p>
+                <p><strong>Descrição:</strong> ${escaparHTML(trabalho.descricao)}</p>
+                <p><strong>Etapas aceitas:</strong> ${aprovadas} de ${etapas.length}</p>
+                <div class="barra-progresso" role="progressbar" aria-valuenow="${progresso}" aria-valuemin="0" aria-valuemax="100">
+                    <span style="width: ${progresso}%"></span>
+                </div>
+                <p class="percentual-progresso">${progresso}% concluído${aguardando ? ' · Envio aguardando revisão' : ''}</p>
+            </div>
+            <div class="trabalho-acoes"></div>
+        `;
+
+        const acoes = card.querySelector('.trabalho-acoes');
+        adicionarBotao(acoes, 'Ver detalhes', 'btn-detalhes', () => abrirDetalhes(trabalho.id));
+        if (souResponsavel && trabalho.status !== 'concluido') {
+            adicionarBotao(
+                acoes,
+                aguardando ? 'Aguardando revisão' : 'Atualizar status',
+                'btn-status',
+                () => atualizarStatus(trabalho.id),
+                aguardando
+            );
+        }
+        if (ehLider()) {
+            adicionarBotao(acoes, 'Editar', 'btn-editar', () => editarTrabalho(trabalho.id));
+            adicionarBotao(acoes, 'Excluir', 'btn-deletar', () => deletarTrabalho(trabalho.id));
+        }
+        container.appendChild(card);
+    });
+    filtrarTrabalhos();
+}
+
+function adicionarBotao(container, texto, classe, acao, desabilitado) {
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = classe;
+    botao.textContent = texto;
+    botao.disabled = Boolean(desabilitado);
+    botao.addEventListener('click', acao);
+    container.appendChild(botao);
+}
+
+function filtrarTrabalhos() {
+    const filtro = document.getElementById('filtro-status');
+    const statusSelecionado = filtro ? filtro.value : 'todos';
+    document.querySelectorAll('#lista-trabalhos .trabalho-card').forEach(card => {
+        card.style.display = statusSelecionado === 'todos' ||
+            card.dataset.status === statusSelecionado ? '' : 'none';
+    });
+}
+
+async function buscarTrabalho(id) {
+    return apiRequest('/trabalhos/' + id);
+}
+
+async function abrirDetalhes(id) {
+    try {
+        const [trabalho, mensagens] = await Promise.all([
+            buscarTrabalho(id),
+            apiRequest('/trabalhos/' + id + '/mensagens')
+        ]);
+        trabalhoSelecionado = trabalho;
+        await renderizarDetalhes(trabalho, mensagens);
+        abrirModal('modal-detalhes');
+    } catch (error) {
+        await alert('❌ Não foi possível carregar os detalhes: ' + error.message);
+    }
+}
+
+async function renderizarDetalhes(trabalho, mensagens) {
+    const container = document.getElementById('detalhes-conteudo');
+    if (!container) return;
+    const etapasHtml = (trabalho.etapas || []).map((etapa, indice) => {
+        const enviosHtml = (etapa.envios || []).map(envio => `
+            <div class="envio-progresso">
+                <div class="envio-progresso-header">
+                    <strong>${escaparHTML(envio.nome_arquivo)}</strong>
+                    <span class="envio-status ${escaparHTML(envio.status)}">${textoStatusEnvio(envio.status)}</span>
+                </div>
+                <p>Enviado em ${formatarDataHora(envio.data_criacao)}</p>
+                ${envio.descricao ? `<p>${escaparHTML(envio.descricao)}</p>` : ''}
+                ${envio.feedback ? `<p><strong>Feedback:</strong> ${escaparHTML(envio.feedback)}</p>` : ''}
+                <a href="${escaparHTML(envio.url_arquivo)}">Baixar arquivo</a>
+                ${ehLider() && envio.status === 'pendente'
+                    ? `<div class="workflow-actions">
+                        <button type="button" data-decisao="aprovado" data-etapa="${escaparHTML(etapa.id)}" data-envio="${escaparHTML(envio.id)}">Aprovar</button>
+                        <button type="button" class="workflow-secondary" data-decisao="rejeitado" data-etapa="${escaparHTML(etapa.id)}" data-envio="${escaparHTML(envio.id)}">Rejeitar</button>
+                    </div>`
+                    : ''}
+            </div>
+        `).join('');
+        return `
+            <section class="etapa-progresso">
+                <div class="etapa-progresso-header">
+                    <h4>${indice + 1}. ${escaparHTML(etapa.nome)}</h4>
+                    <span class="etapa-status ${escaparHTML(etapa.status)}">${textoStatusEtapa(etapa.status)}</span>
+                </div>
+                ${enviosHtml || '<p>Nenhum arquivo enviado para esta etapa.</p>'}
+            </section>
+        `;
+    }).join('');
+    const anexos = (trabalho.anexos || []).map(nome => `<li>${escaparHTML(nome)}</li>`).join('');
+    const mensagemHtml = (mensagens || []).map(mensagem => `
+        <div class="mensagem-trabalho">
+            <strong>${escaparHTML(mensagem.usuario && mensagem.usuario.nome || 'Membro')}</strong>
+            <span>${formatarDataHora(mensagem.data_criacao)}</span>
+            <p>${escaparHTML(mensagem.conteudo)}</p>
+        </div>
+    `).join('') || '<p>Nenhuma mensagem ainda.</p>';
+
+    container.innerHTML = `
+        <p><strong>Título:</strong> ${escaparHTML(trabalho.titulo)}</p>
+        <p><strong>Responsável:</strong> ${escaparHTML(nomeResponsavel(trabalho))}</p>
+        <p><strong>Data de entrega:</strong> ${formatarData(trabalho.data_entrega)}</p>
+        <p><strong>Status:</strong> ${textoStatus(statusDoTrabalho(trabalho))}</p>
+        <p><strong>Progresso aceito:</strong> ${Number(trabalho.percentual) || 0}%</p>
+        <p><strong>Descrição:</strong></p>
+        <p>${escaparHTML(trabalho.descricao)}</p>
+        <p><strong>Anexos do trabalho:</strong></p>
+        <ul>${anexos || '<li>Nenhum anexo</li>'}</ul>
+        <h3>Etapas e envios</h3>
+        ${etapasHtml}
+        <h3>Mensagens</h3>
+        <div id="mensagens-lista">${mensagemHtml}</div>
+        ${trabalho.permitir_comentarios ? `
+            <form id="form-mensagem-trabalho">
+                <label for="texto-mensagem-trabalho">Adicionar mensagem</label>
+                <textarea id="texto-mensagem-trabalho" maxlength="4000" required></textarea>
+                <button type="submit">Enviar mensagem</button>
+            </form>
+        ` : ''}
+    `;
+
+    container.querySelectorAll('[data-decisao]').forEach(botao => {
+        botao.addEventListener('click', () => decidirEnvio(
+            trabalho.id,
+            botao.dataset.etapa,
+            botao.dataset.envio,
+            botao.dataset.decisao
+        ));
+    });
+    const formularioMensagem = document.getElementById('form-mensagem-trabalho');
+    if (formularioMensagem) {
+        formularioMensagem.addEventListener('submit', evento => enviarMensagem(evento, trabalho.id));
+    }
+}
+
+function textoStatusEtapa(status) {
+    return {
+        pendente: 'Pendente',
+        em_analise: 'Aguardando revisão',
+        aprovada: 'Aprovada',
+        rejeitada: 'Rejeitada'
+    }[status] || 'Pendente';
+}
+
+function textoStatusEnvio(status) {
+    return {
+        pendente: 'Aguardando revisão',
+        aprovado: 'Aprovado',
+        rejeitado: 'Rejeitado'
+    }[status] || status;
+}
+
+function formatarDataHora(valor) {
+    if (!valor) return '';
+    const data = new Date(valor);
+    return Number.isNaN(data.getTime()) ? escaparHTML(valor) : data.toLocaleString('pt-BR');
+}
+
+async function atualizarStatus(trabalhoId) {
+    try {
+        const trabalho = await buscarTrabalho(trabalhoId);
+        const etapa = (trabalho.etapas || []).find(item => item.status !== 'aprovada');
+        if (!etapa) {
+            await alert('Todas as etapas deste trabalho já foram aprovadas.');
+            return;
+        }
+        if (etapa.status === 'em_analise') {
+            await alert('A etapa atual já está aguardando revisão do líder.');
+            return;
+        }
+
+        trabalhoSelecionado = trabalho;
+        const select = document.getElementById('etapa-envio-id');
+        select.replaceChildren();
+        const option = document.createElement('option');
+        option.value = etapa.id;
+        option.textContent = etapa.nome;
+        select.appendChild(option);
+        document.getElementById('descricao-envio').value = '';
+        document.getElementById('arquivo-envio').value = '';
+        abrirModal('modal-envio-etapa');
+    } catch (error) {
+        await alert('❌ Não foi possível abrir o envio: ' + error.message);
+    }
+}
+
+async function enviarEtapa(evento) {
+    evento.preventDefault();
+    if (!trabalhoSelecionado) return;
+    const arquivo = document.getElementById('arquivo-envio').files[0];
+    if (!arquivo) {
+        await alert('Selecione um arquivo para enviar.');
+        return;
+    }
+    if (arquivo.size > 16 * 1024 * 1024) {
+        await alert('O arquivo deve ter no máximo 16 MB.');
+        return;
+    }
+
+    const dados = new FormData();
+    dados.append('arquivo', arquivo);
+    dados.append('descricao', document.getElementById('descricao-envio').value.trim());
+    const etapaId = document.getElementById('etapa-envio-id').value;
+    try {
+        await apiRequest(`/trabalhos/${trabalhoSelecionado.id}/etapas/${encodeURIComponent(etapaId)}/envios`, {
+            method: 'POST',
+            body: dados
+        });
+        fecharModal('modal-envio-etapa');
+        await carregarTrabalhos();
+        await alert('✅ Arquivo enviado ao líder para revisão.');
+    } catch (error) {
+        await alert('❌ Não foi possível enviar o arquivo: ' + error.message);
+    }
+}
+
+async function decidirEnvio(trabalhoId, etapaId, envioId, decisao) {
+    let feedback = '';
+    if (decisao === 'aprovado') {
+        if (!await confirmarPopup('Aprovar este arquivo? O progresso da etapa será contabilizado.')) return;
+    } else {
+        feedback = await solicitarTextoPopup('Informe o motivo da rejeição para o funcionário.', {
+            title: 'Rejeitar envio',
+            placeholder: 'Motivo da rejeição'
+        });
+        if (feedback === null) return;
+        if (!feedback.trim()) {
+            await alert('Informe um motivo para rejeitar o envio.');
             return;
         }
     }
+
+    try {
+        await apiRequest(
+            `/trabalhos/${trabalhoId}/etapas/${encodeURIComponent(etapaId)}/envios/${encodeURIComponent(envioId)}/decisao`,
+            { method: 'POST', body: { decisao, feedback: feedback.trim() } }
+        );
+        await carregarTrabalhos();
+        await abrirDetalhes(trabalhoId);
+        await alert(decisao === 'aprovado'
+            ? '✅ Envio aprovado e progresso atualizado.'
+            : 'Envio rejeitado. O funcionário poderá reenviar esta etapa.');
+    } catch (error) {
+        await alert('❌ Não foi possível registrar a decisão: ' + error.message);
+    }
 }
 
-// ===== MODAL DE GERENCIAR MEMBROS =====
-function abrirModalMembros() {
-    const modal = document.getElementById('modal-membros');
-    if (modal) {
-        modal.style.display = 'flex';
-        carregarMembrosParaModal();
-        carregarConvitesPendentes();
+async function enviarMensagem(evento, trabalhoId) {
+    evento.preventDefault();
+    const campo = document.getElementById('texto-mensagem-trabalho');
+    const conteudo = campo.value.trim();
+    if (!conteudo) return;
+    try {
+        await apiRequest('/trabalhos/' + trabalhoId + '/mensagens', {
+            method: 'POST',
+            body: { conteudo }
+        });
+        await abrirDetalhes(trabalhoId);
+    } catch (error) {
+        await alert('❌ Não foi possível enviar a mensagem: ' + error.message);
     }
+}
+
+async function editarTrabalho(trabalhoId) {
+    if (!ehLider()) return;
+    try {
+        trabalhoSelecionado = await buscarTrabalho(trabalhoId);
+        renderizarEtapasEdicao(trabalhoSelecionado.etapas || []);
+        abrirModal('modal-editar-etapas');
+    } catch (error) {
+        await alert('❌ Não foi possível carregar as etapas: ' + error.message);
+    }
+}
+
+function renderizarEtapasEdicao(etapas) {
+    const container = document.getElementById('etapas-edicao-lista');
+    container.replaceChildren();
+    etapas.forEach(etapa => criarLinhaEtapaEdicao(container, etapa));
+}
+
+function criarLinhaEtapaEdicao(container, etapa) {
+    const linha = document.createElement('div');
+    linha.className = 'etapa-edicao-row';
+    if (etapa) linha.dataset.etapaId = etapa.id;
+    const campo = document.createElement('input');
+    campo.type = 'text';
+    campo.maxLength = 120;
+    campo.required = true;
+    campo.value = etapa ? etapa.nome : '';
+    campo.setAttribute('aria-label', 'Nome da etapa');
+    const remover = document.createElement('button');
+    remover.type = 'button';
+    remover.textContent = 'Remover';
+    const bloqueada = etapa && ['aprovada', 'em_analise'].includes(etapa.status);
+    remover.disabled = Boolean(bloqueada);
+    remover.title = bloqueada ? 'Etapa aprovada ou aguardando revisão' : '';
+    remover.addEventListener('click', () => linha.remove());
+    linha.append(campo, remover);
+    container.appendChild(linha);
+}
+
+function adicionarEtapaEdicao() {
+    const container = document.getElementById('etapas-edicao-lista');
+    if (container.children.length >= 30) {
+        alert('O limite é de 30 etapas por trabalho.');
+        return;
+    }
+    criarLinhaEtapaEdicao(container, null);
+}
+
+async function salvarEtapas() {
+    if (!trabalhoSelecionado || !ehLider()) return;
+    const etapas = Array.from(document.querySelectorAll('#etapas-edicao-lista .etapa-edicao-row'))
+        .map(linha => ({
+            id: linha.dataset.etapaId || undefined,
+            nome: linha.querySelector('input').value.trim()
+        }));
+    if (!etapas.length || etapas.length > 30 || etapas.some(etapa => !etapa.nome)) {
+        await alert('Informe entre 1 e 30 etapas, cada uma com um nome.');
+        return;
+    }
+    const nomes = etapas.map(etapa => etapa.nome.toLocaleLowerCase());
+    if (new Set(nomes).size !== nomes.length) {
+        await alert('Cada etapa deve ter um nome diferente.');
+        return;
+    }
+
+    try {
+        await apiRequest('/trabalhos/' + trabalhoSelecionado.id + '/etapas', {
+            method: 'PUT',
+            body: { etapas }
+        });
+        fecharModal('modal-editar-etapas');
+        await carregarTrabalhos();
+        await alert('✅ Etapas atualizadas com sucesso.');
+    } catch (error) {
+        await alert('❌ Não foi possível salvar as etapas: ' + error.message);
+    }
+}
+
+async function deletarTrabalho(trabalhoId) {
+    if (!ehLider()) return;
+    if (!await confirmarPopup('Deseja realmente excluir este trabalho e seus arquivos enviados?')) return;
+    try {
+        await apiRequest('/trabalhos/' + trabalhoId, { method: 'DELETE' });
+        await carregarTrabalhos();
+        await alert('✅ Trabalho excluído.');
+    } catch (error) {
+        await alert('❌ Não foi possível excluir o trabalho: ' + error.message);
+    }
+}
+
+function abrirModal(id) {
+    const modal = document.getElementById(id);
+    if (modal) modal.style.display = 'flex';
+}
+
+function fecharModal(id) {
+    const modal = document.getElementById(id);
+    if (modal) modal.style.display = 'none';
 }
 
 function fecharModalMembros() {
-    const modal = document.getElementById('modal-membros');
-    if (modal) {
-        modal.style.display = 'none';
-    }
+    fecharModal('modal-membros');
 }
 
-function carregarMembrosParaModal() {
-    const membros = storage.getMembrosEquipe(equipeAtual);
+async function abrirModalMembros() {
+    abrirModal('modal-membros');
+    await Promise.all([carregarMembrosParaModal(), carregarConvitesPendentes()]);
+}
+
+async function carregarMembrosParaModal() {
     const container = document.getElementById('lista-membros-equipe');
-    const usuarioLogado = storage.getUsuarioLogado();
-
-    if (!container) return;
-
-    container.innerHTML = '';
-
-    if (membros.length === 0) {
-        container.innerHTML = '<p style="color: #999;">Nenhum membro ainda</p>';
-        return;
-    }
-
-    membros.forEach(membro => {
-        const ehLider = membro.papel === 'lider';
-        const ehEu = membro.id === usuarioLogado.id;
-
-        const div = document.createElement('div');
-        div.style.cssText = 'background: #f9f9f9; padding: 12px; margin: 8px 0; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;';
-        div.innerHTML = `
-            <div>
-                <p style="margin: 0; font-weight: bold;">${ehLider ? '👑 ' : ''}${membro.nome} ${ehEu ? '(Você)' : ''}</p>
-                <p style="margin: 5px 0 0 0; font-size: 12px; color: #666;">${membro.email}</p>
-                <p style="margin: 3px 0 0 0; font-size: 11px; color: #999;">${membro.profissao || 'Sem profissão'}</p>
+    try {
+        membrosEquipe = await apiRequest('/equipes/' + equipeAtual + '/membros');
+        container.innerHTML = membrosEquipe.map(membro => `
+            <div class="membro-equipe-item">
+                <span>${escaparHTML(membro.usuario.nome)} (${escaparHTML(membro.usuario.email)})</span>
+                ${Number(membro.usuario_id) !== Number(equipeAtualDados.criador_id)
+                    ? `<button type="button" data-remover-membro="${Number(membro.usuario_id)}">Remover</button>`
+                    : '<strong>Líder</strong>'}
             </div>
-            ${!ehLider && !ehEu ? `
-                <button onclick="removerMembroEquipe('${membro.id}')" style="background: #dc3545; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-size: 12px;">
-                    Remover
-                </button>
-            ` : ''}
-        `;
-        container.appendChild(div);
-    });
+        `).join('') || '<p>Nenhum membro encontrado.</p>';
+        container.querySelectorAll('[data-remover-membro]').forEach(botao => {
+            botao.addEventListener('click', () => removerMembroEquipe(Number(botao.dataset.removerMembro)));
+        });
+    } catch (error) {
+        container.textContent = 'Não foi possível carregar os membros: ' + error.message;
+    }
 }
 
-function carregarConvitesPendentes() {
-    const convites = storage.getConvites().filter(c =>
-        c.equipeId === equipeAtual && c.status === 'pendente'
-    );
+async function carregarConvitesPendentes() {
     const container = document.getElementById('lista-convites-pendentes');
-
-    if (!container) return;
-
-    container.innerHTML = '';
-
-    if (convites.length === 0) {
-        container.innerHTML = '<p style="color: #999;">Nenhum convite pendente</p>';
-        return;
+    try {
+        const convites = await apiRequest('/convites/equipe/' + equipeAtual);
+        const pendentes = convites.filter(convite => convite.status === 'pendente');
+        container.innerHTML = pendentes.map(convite => `
+            <div class="convite-equipe-item">
+                <span>${escaparHTML(convite.usuario.nome)} (${escaparHTML(convite.usuario.email)})</span>
+                <button type="button" data-cancelar-convite="${Number(convite.id)}">Cancelar</button>
+            </div>
+        `).join('') || '<p>Nenhum convite pendente.</p>';
+        container.querySelectorAll('[data-cancelar-convite]').forEach(botao => {
+            botao.addEventListener('click', () => cancelarConvite(Number(botao.dataset.cancelarConvite)));
+        });
+    } catch (error) {
+        container.textContent = 'Não foi possível carregar os convites: ' + error.message;
     }
-
-    convites.forEach(convite => {
-        const destinatario = storage.getUsuarioPorId(convite.destinatarioId);
-
-        if (destinatario) {
-            const div = document.createElement('div');
-            div.style.cssText = 'background: #fff3cd; padding: 12px; margin: 8px 0; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;';
-            div.innerHTML = `
-                <div>
-                    <p style="margin: 0; font-weight: bold;">${destinatario.nome}</p>
-                    <p style="margin: 5px 0 0 0; font-size: 12px; color: #666;">${destinatario.email}</p>
-                    <p style="margin: 3px 0 0 0; font-size: 11px; color: #999;">Enviado: ${new Date(convite.dataCriacao).toLocaleDateString('pt-BR')}</p>
-                </div>
-                <button onclick="cancelarConvite('${convite.id}')" style="background: #dc3545; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-size: 12px;">
-                    Cancelar
-                </button>
-            `;
-            container.appendChild(div);
-        }
-    });
 }
 
-function enviarConviteEquipe() {
-    const input = document.getElementById('email-novo-membro');
-    const email = input.value.trim();
-
+async function enviarConviteEquipe() {
+    const campo = document.getElementById('email-novo-membro');
+    const email = campo.value.trim();
     if (!email) {
-        alert('❌ Digite um email!');
+        await alert('Informe o email do membro.');
         return;
     }
-
-    if (!email.includes('@')) {
-        alert('❌ Email inválido!');
-        return;
-    }
-
     try {
-        const usuarioLogado = storage.getUsuarioLogado();
-        storage.criarConvite(equipeAtual, usuarioLogado.id, email);
-
-        alert('✅ Convite enviado com sucesso!');
-        input.value = '';
-        carregarConvitesPendentes();
-
+        await apiRequest('/convites', { method: 'POST', body: { equipe_id: Number(equipeAtual), email } });
+        campo.value = '';
+        await carregarConvitesPendentes();
+        await alert('✅ Convite enviado.');
     } catch (error) {
-        alert('❌ ' + error.message);
+        await alert('❌ Não foi possível enviar o convite: ' + error.message);
     }
 }
 
-function removerMembroEquipe(membroId) {
-    if (!confirm('Deseja realmente remover este membro da equipe?')) {
-        return;
-    }
-
+async function removerMembroEquipe(usuarioId) {
+    if (!await confirmarPopup('Remover este membro da equipe?')) return;
     try {
-        storage.removerMembroEquipe(equipeAtual, membroId);
-        alert('✅ Membro removido com sucesso!');
-        carregarMembrosParaModal();
-
+        await apiRequest(`/equipes/${equipeAtual}/membros/${usuarioId}`, { method: 'DELETE' });
+        await carregarMembrosParaModal();
+        await carregarTrabalhos();
     } catch (error) {
-        alert('❌ Erro: ' + error.message);
+        await alert('❌ Não foi possível remover o membro: ' + error.message);
     }
 }
 
-function cancelarConvite(conviteId) {
-    if (!confirm('Deseja cancelar este convite?')) {
-        return;
-    }
-
+async function cancelarConvite(conviteId) {
+    if (!await confirmarPopup('Cancelar este convite?')) return;
     try {
-        storage.recusarConvite(conviteId);
-        alert('✅ Convite cancelado!');
-        carregarConvitesPendentes();
-
+        await apiRequest('/convites/' + conviteId, { method: 'DELETE' });
+        await carregarConvitesPendentes();
     } catch (error) {
-        alert('❌ Erro: ' + error.message);
+        await alert('❌ Não foi possível cancelar o convite: ' + error.message);
     }
 }
 
-// ===== CARREGAR TRABALHOS =====
-function carregarTrabalhos() {
-    try {
-        const trabalhos = storage.getTrabalhosEquipe(equipeAtual);
-        const container = document.getElementById('lista-trabalhos');
-        const equipe = storage.getEquipePorId(equipeAtual);
-
-        if (!container || !equipe) return;
-
-        // Atualiza título
-        const tituloSecao = document.querySelector('#titulo-secao h2');
-        if (tituloSecao) {
-            tituloSecao.textContent = `Trabalhos: ${equipe.nome}`;
-        }
-
-        container.innerHTML = '';
-
-        if (trabalhos.length === 0) {
-            container.innerHTML = `
-                <div style="text-align: center; padding: 50px; color: #999;">
-                    <p style="font-size: 18px;">Nenhum trabalho lançado ainda</p>
-                    <p style="font-size: 14px;">Clique em "Enviar Novo Trabalho" para começar</p>
-                </div>
-            `;
-            return;
-        }
-
-        trabalhos.forEach(trabalho => {
-            renderizarTrabalhoCard(trabalho, container);
-        });
-
-    } catch (error) {
-        console.error('Erro ao carregar trabalhos:', error);
-        alert('❌ Erro ao carregar trabalhos: ' + error.message);
-    }
-}
-
-// ===== RENDERIZAR CARD DE TRABALHO =====
-function renderizarTrabalhoCard(trabalho, container) {
-    const responsavel = storage.getUsuarioPorId(trabalho.responsavelId);
-    const criador = storage.getUsuarioPorId(trabalho.criadoPorId);
-    const usuarioLogado = storage.getUsuarioLogado();
-    const equipe = storage.getEquipePorId(equipeAtual);
-
-    const ehResponsavel = trabalho.responsavelId === usuarioLogado.id;
-    const ehLider = equipe && equipe.liderId === usuarioLogado.id;
-
-    // Calcula percentual atual
-    const progressos = storage.getProgressosTrabalho(trabalho.id);
-    const ultimoProgresso = progressos.length > 0 ? progressos[progressos.length - 1] : null;
-    const percentualAtual = ultimoProgresso ? ultimoProgresso.percentual : 0;
-
-    const div = document.createElement('div');
-    div.className = 'trabalho-card';
-
-    // Calcula cor do círculo baseado no progresso
-    const corProgresso = percentualAtual < 30 ? '#dc3545' : percentualAtual < 70 ? '#ffc107' : percentualAtual === 100 ? '#28a745' : '#007bff';
-
-    // Calcula o círculo SVG
-    const raio = 45;
-    const circunferencia = 2 * Math.PI * raio;
-    const offset = circunferencia - (percentualAtual / 100) * circunferencia;
-
-    div.innerHTML = `
-        <div class="trabalho-header">
-            <h3>${trabalho.titulo}</h3>
-            <span class="status ${trabalho.status}">${formatarStatus(trabalho.status)}</span>
-        </div>
-
-        <!-- LAYOUT EM DUAS COLUNAS -->
-        <div style="display: flex; gap: 20px; margin: 15px 0;">
-
-            <!-- COLUNA ESQUERDA: Informações -->
-            <div class="trabalho-info" style="flex: 1;">
-                <p><strong>Responsável:</strong> ${responsavel ? responsavel.nome : 'Desconhecido'} ${ehResponsavel ? '(Você)' : ''}</p>
-                <p><strong>Criado por:</strong> ${criador ? criador.nome : 'Desconhecido'}</p>
-                <p><strong>Data de Entrega:</strong> ${new Date(trabalho.dataEntrega).toLocaleDateString('pt-BR')}</p>
-                <p><strong>Prioridade:</strong> ${formatarPrioridade(trabalho.prioridade)}</p>
-                <p><strong>Categoria:</strong> ${trabalho.categoria || 'Sem categoria'}</p>
-                <p><strong>Descrição:</strong> ${trabalho.descricao.substring(0, 80)}${trabalho.descricao.length > 80 ? '...' : ''}</p>
-                ${progressos.length > 0 ? `
-                    <p style="margin-top: 10px; font-size: 11px; color: #666;">
-                        📅 Última atualização: ${new Date(progressos[progressos.length - 1].dataCriacao).toLocaleDateString('pt-BR')}
-                    </p>
-                ` : `
-                    <p style="margin-top: 10px; font-size: 11px; color: #999;">📊 Nenhum progresso registrado</p>
-                `}
-            </div>
-
-            <!-- COLUNA DIREITA: Gráfico Circular -->
-            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 140px;">
-                <div style="position: relative; width: 120px; height: 120px;">
-                    <!-- SVG Círculo de Progresso -->
-                    <svg width="120" height="120" style="transform: rotate(-90deg);">
-                        <!-- Círculo de fundo -->
-                        <circle
-                            cx="60"
-                            cy="60"
-                            r="${raio}"
-                            fill="none"
-                            stroke="#e0e0e0"
-                            stroke-width="10"
-                        />
-                        <!-- Círculo de progresso -->
-                        <circle
-                            cx="60"
-                            cy="60"
-                            r="${raio}"
-                            fill="none"
-                            stroke="${corProgresso}"
-                            stroke-width="10"
-                            stroke-dasharray="${circunferencia}"
-                            stroke-dashoffset="${offset}"
-                            stroke-linecap="round"
-                            style="transition: stroke-dashoffset 0.5s ease, stroke 0.3s ease;"
-                        />
-                    </svg>
-
-                    <!-- Percentual no centro -->
-                    <div style="
-                        position: absolute;
-                        top: 50%;
-                        left: 50%;
-                        transform: translate(-50%, -50%);
-                        text-align: center;
-                    ">
-                        <div style="font-size: 28px; font-weight: bold; color: ${corProgresso}; line-height: 1;">
-                            ${percentualAtual}%
-                        </div>
-                        <div style="font-size: 10px; color: #999; margin-top: 2px;">
-                            concluído
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Legenda do progresso -->
-                ${progressos.length > 0 ? `
-                    <div style="margin-top: 10px; text-align: center;">
-                        <div style="font-size: 11px; color: #666; font-weight: bold;">
-                            ${progressos.length} ${progressos.length === 1 ? 'atualização' : 'atualizações'}
-                        </div>
-                    </div>
-                ` : ''}
-            </div>
-        </div>
-        <div class="trabalho-acoes">
-            <button class="btn-detalhes" onclick="abrirDetalhes('${trabalho.id}')">Ver Detalhes</button>
-            ${ehResponsavel ? `
-                <button class="btn-status" onclick="atualizarStatus('${trabalho.id}')" style="background: #28a745;">Atualizar Status</button>
-                <button class="btn-progresso" onclick="adicionarProgresso('${trabalho.id}')" style="background: #17a2b8;">Adicionar Progresso</button>
-            ` : ''}
-            ${ehLider ? `
-                <button class="btn-editar" onclick="editarTrabalho('${trabalho.id}')">Editar</button>
-                <button class="btn-deletar" onclick="deletarTrabalho('${trabalho.id}')" style="background: #dc3545; color: white;">🗑️ Deletar</button>
-            ` : ''}
-        </div>
-    `;
-    container.appendChild(div);
-}
-
-function formatarStatus(status) {
-    const statusMap = {
-        'pendente': 'Pendente',
-        'em_andamento': 'Em Andamento',
-        'concluido': 'Concluído',
-        'atrasado': 'Atrasado'
-    };
-    return statusMap[status] || status;
-}
-
-function formatarPrioridade(prioridade) {
-    const prioridadeMap = {
-        'baixa': '🟢 Baixa',
-        'media': '🟡 Média',
-        'alta': '🟠 Alta',
-        'urgente': '🔴 Urgente'
-    };
-    return prioridadeMap[prioridade] || prioridade;
-}
-
-// ===== FILTROS =====
-function configurarFiltros() {
-    const filtroStatus = document.getElementById('filtro-status');
-    if (filtroStatus) {
-        filtroStatus.addEventListener('change', function() {
-            filtrarTrabalhos(this.value);
-        });
-    }
-}
-
-function filtrarTrabalhos(status) {
-    const cards = document.querySelectorAll('.trabalho-card');
-
-    cards.forEach(card => {
-        const statusSpan = card.querySelector('.status');
-        if (status === 'todos') {
-            card.style.display = 'block';
-        } else {
-            if (statusSpan && statusSpan.classList.contains(status)) {
-                card.style.display = 'block';
-            } else {
-                card.style.display = 'none';
-            }
-        }
-    });
-}
-
-// ===== ABRIR DETALHES =====
-function abrirDetalhes(trabalhoId) {
-    trabalhoSelecionado = trabalhoId;
-    const trabalho = storage.getTrabalhoPorId(trabalhoId);
-
-    if (!trabalho) return;
-
-    const responsavel = storage.getUsuarioPorId(trabalho.responsavelId);
-    const criador = storage.getUsuarioPorId(trabalho.criadoPorId);
-    const progressos = storage.getProgressosTrabalho(trabalhoId);
-    const mensagens = storage.getMensagensTrabalho(trabalhoId);
-
-    // Calcula o progresso atual
-    const ultimoProgresso = progressos.length > 0 ? progressos[progressos.length - 1] : null;
-    const percentualAtual = ultimoProgresso ? ultimoProgresso.percentual : 0;
-
-    const modal = document.getElementById('modal-detalhes');
-    const conteudo = document.getElementById('detalhes-conteudo');
-
-    if (!modal || !conteudo) return;
-
-    conteudo.innerHTML = `
-        <p><strong>Título:</strong> ${trabalho.titulo}</p>
-        <p><strong>Responsável:</strong> ${responsavel ? responsavel.nome : 'Desconhecido'}</p>
-        <p><strong>Criado por:</strong> ${criador ? criador.nome : 'Desconhecido'}</p>
-        <p><strong>Data de Entrega:</strong> ${new Date(trabalho.dataEntrega).toLocaleDateString('pt-BR')}</p>
-        <p><strong>Status:</strong> <span class="status ${trabalho.status}">${formatarStatus(trabalho.status)}</span></p>
-        <p><strong>Prioridade:</strong> ${formatarPrioridade(trabalho.prioridade)}</p>
-        <p><strong>Categoria:</strong> ${trabalho.categoria || 'Sem categoria'}</p>
-        <p><strong>Tags:</strong> ${trabalho.tags.length > 0 ? trabalho.tags.join(', ') : 'Nenhuma'}</p>
-        <p><strong>Descrição Completa:</strong></p>
-        <p style="background: #f5f5f5; padding: 10px; border-radius: 5px;">${trabalho.descricao}</p>
-
-        <hr style="margin: 20px 0;">
-
-        <!-- GRÁFICO DE PROGRESSO -->
-        <h3>📊 Progresso Atual: ${percentualAtual}%</h3>
-        <div style="margin: 20px 0;">
-            <div style="position: relative; width: 100%; height: 150px; background: #f0f0f0; border-radius: 10px; overflow: hidden;">
-                <svg width="100%" height="150" style="position: absolute; top: 0; left: 0;">
-                    <!-- Grid de fundo -->
-                    ${[0, 25, 50, 75, 100].map(val => `
-                        <line x1="0" y1="${150 - (val * 1.5)}" x2="100%" y2="${150 - (val * 1.5)}"
-                              stroke="#ddd" stroke-width="1" stroke-dasharray="5,5"/>
-                        <text x="5" y="${150 - (val * 1.5) - 3}" font-size="10" fill="#999">${val}%</text>
-                    `).join('')}
-
-                    <!-- Linha de progresso -->
-                    ${progressos.length > 1 ? `
-                        <polyline
-                            points="${progressos.map((p, i) => {
-                                const x = (i / (progressos.length - 1)) * 95 + 5;
-                                const y = 150 - (p.percentual * 1.5);
-                                return `${x}%,${y}`;
-                            }).join(' ')}"
-                            fill="none"
-                            stroke="#007bff"
-                            stroke-width="3"
-                        />
-
-                        <!-- Área preenchida -->
-                        <polygon
-                            points="5%,150 ${progressos.map((p, i) => {
-                                const x = (i / (progressos.length - 1)) * 95 + 5;
-                                const y = 150 - (p.percentual * 1.5);
-                                return `${x}%,${y}`;
-                            }).join(' ')} ${95 + 5}%,150"
-                            fill="rgba(0, 123, 255, 0.2)"
-                        />
-
-                        <!-- Pontos de progresso -->
-                        ${progressos.map((p, i) => {
-                            const x = (i / (progressos.length - 1)) * 95 + 5;
-                            const y = 150 - (p.percentual * 1.5);
-                            return `
-                                <circle cx="${x}%" cy="${y}" r="5" fill="#007bff" stroke="white" stroke-width="2">
-                                    <title>${p.percentual}% - ${new Date(p.dataCriacao).toLocaleDateString('pt-BR')}</title>
-                                </circle>
-                            `;
-                        }).join('')}
-                    ` : progressos.length === 1 ? `
-                        <!-- Uma única medição -->
-                        <circle cx="50%" cy="${150 - (percentualAtual * 1.5)}" r="8" fill="#007bff" stroke="white" stroke-width="2"/>
-                        <text x="50%" y="${150 - (percentualAtual * 1.5) - 15}" text-anchor="middle" font-size="14" fill="#007bff" font-weight="bold">${percentualAtual}%</text>
-                    ` : `
-                        <!-- Nenhum progresso ainda -->
-                        <text x="50%" y="75" text-anchor="middle" font-size="14" fill="#999">Nenhum progresso registrado</text>
-                    `}
-                </svg>
-            </div>
-
-            <!-- Barra de progresso alternativa -->
-            <div style="margin-top: 15px; background: #e0e0e0; border-radius: 10px; height: 30px; overflow: hidden; position: relative;">
-                <div style="background: linear-gradient(90deg, #28a745 0%, #007bff ${percentualAtual}%, #007bff 100%); width: ${percentualAtual}%; height: 100%; transition: width 0.5s ease; display: flex; align-items: center; justify-content: center;">
-                    ${percentualAtual > 10 ? `<span style="color: white; font-weight: bold; font-size: 14px;">${percentualAtual}%</span>` : ''}
-                </div>
-                ${percentualAtual <= 10 && percentualAtual > 0 ? `<span style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: bold; font-size: 14px; color: #666;">${percentualAtual}%</span>` : ''}
-                ${percentualAtual === 0 ? `<span style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: bold; font-size: 14px; color: #999;">0%</span>` : ''}
-            </div>
-        </div>
-
-        <hr style="margin: 20px 0;">
-
-        <h3>📈 Histórico de Progresso</h3>
-        ${progressos.length === 0 ? '<p style="color: #999;">Nenhum progresso registrado ainda</p>' : ''}
-        ${progressos.map(p => {
-            const usuario = storage.getUsuarioPorId(p.usuarioId);
-            return `
-                <div style="background: #f9f9f9; padding: 10px; margin: 10px 0; border-radius: 5px; border-left: 4px solid #007bff;">
-                    <p style="margin: 0;"><strong>${usuario ? usuario.nome : 'Desconhecido'}</strong> - ${new Date(p.dataCriacao).toLocaleString('pt-BR')}</p>
-                    <p style="margin: 5px 0; font-size: 16px; color: #007bff;"><strong>Percentual: ${p.percentual}%</strong></p>
-                    <p style="margin: 5px 0;">${p.descricao}</p>
-                    ${p.arquivos.length > 0 ? `<p style="margin: 5px 0; font-size: 12px; color: #666;"><strong>📎 Arquivos:</strong> ${p.arquivos.join(', ')}</p>` : ''}
-                </div>
-            `;
-        }).join('')}
-
-        <hr style="margin: 20px 0;">
-
-        <h3>💬 Mensagens</h3>
-        <div id="mensagens-lista" style="max-height: 300px; overflow-y: auto;">
-            ${mensagens.length === 0 ? '<p style="color: #999;">Nenhuma mensagem ainda</p>' : ''}
-            ${mensagens.map(m => {
-                const usuario = storage.getUsuarioPorId(m.usuarioId);
-                return `
-                    <div style="background: ${m.tipo === 'progresso' ? '#e3f2fd' : '#f9f9f9'}; padding: 10px; margin: 10px 0; border-radius: 5px;">
-                        <p style="margin: 0;"><strong>${usuario ? usuario.nome : 'Desconhecido'}</strong> - ${new Date(m.dataCriacao).toLocaleString('pt-BR')}</p>
-                        <p style="margin: 5px 0;">${m.conteudo}</p>
-                        ${m.tipo === 'progresso' ? '<span style="font-size: 11px; color: #007bff;">📊 Atualização de Progresso</span>' : ''}
-                    </div>
-                `;
-            }).join('')}
-        </div>
-
-        ${trabalho.permitirComentarios ? `
-            <div style="margin-top: 15px;">
-                <textarea id="nova-mensagem" rows="3" placeholder="Digite sua mensagem..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box;"></textarea>
-                <button onclick="enviarMensagem()" style="background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; margin-top: 10px;">Enviar Mensagem</button>
-            </div>
-        ` : '<p style="color: #999; font-size: 12px;">Comentários desabilitados neste trabalho</p>'}
-    `;
-
-    modal.style.display = 'flex';
-}
-
-// ===== ENVIAR MENSAGEM =====
-function enviarMensagem() {
-    const textarea = document.getElementById('nova-mensagem');
-    const conteudo = textarea.value.trim();
-
-    if (!conteudo) {
-        alert('❌ Digite uma mensagem!');
-        return;
-    }
-
-    try {
-        const usuarioLogado = storage.getUsuarioLogado();
-        storage.adicionarMensagem(trabalhoSelecionado, usuarioLogado.id, conteudo);
-
-        alert('✅ Mensagem enviada!');
-        abrirDetalhes(trabalhoSelecionado);
-
-    } catch (error) {
-        alert('❌ Erro ao enviar mensagem: ' + error.message);
-    }
-}
-
-// ===== ATUALIZAR STATUS =====
-function atualizarStatus(trabalhoId) {
-    const trabalho = storage.getTrabalhoPorId(trabalhoId);
-    if (!trabalho) return;
-
-    const opcoes = `
-        <select id="novo-status" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; font-size: 14px;">
-            <option value="pendente" ${trabalho.status === 'pendente' ? 'selected' : ''}>Pendente</option>
-            <option value="em_andamento" ${trabalho.status === 'em_andamento' ? 'selected' : ''}>Em Andamento</option>
-            <option value="concluido" ${trabalho.status === 'concluido' ? 'selected' : ''}>Concluído</option>
-            <option value="atrasado" ${trabalho.status === 'atrasado' ? 'selected' : ''}>Atrasado</option>
-        </select>
-    `;
-
-    const container = document.createElement('div');
-    container.innerHTML = opcoes;
-
-    const novoStatus = prompt('Status atual: ' + formatarStatus(trabalho.status) + '\n\nDigite o novo status:\n1 - Pendente\n2 - Em Andamento\n3 - Concluído\n4 - Atrasado');
-
-    if (!novoStatus) return;
-
-    const statusMap = {
-        '1': 'pendente',
-        '2': 'em_andamento',
-        '3': 'concluido',
-        '4': 'atrasado'
-    };
-
-    const statusEscolhido = statusMap[novoStatus];
-    if (!statusEscolhido) {
-        alert('❌ Opção inválida!');
-        return;
-    }
-
-    try {
-        storage.atualizarStatusTrabalho(trabalhoId, statusEscolhido);
-
-        // Adiciona mensagem automática
-        const usuarioLogado = storage.getUsuarioLogado();
-        storage.adicionarMensagem(
-            trabalhoId,
-            usuarioLogado.id,
-            `Status atualizado para: ${formatarStatus(statusEscolhido)}`
-        );
-
-        alert('✅ Status atualizado com sucesso!');
-        carregarTrabalhos();
-
-    } catch (error) {
-        alert('❌ Erro ao atualizar status: ' + error.message);
-    }
-}
-
-// ===== ADICIONAR PROGRESSO =====
-function adicionarProgresso(trabalhoId) {
-    const percentual = prompt('Digite o percentual de progresso (0-100):');
-
-    if (percentual === null) return;
-
-    const percentualNum = parseInt(percentual);
-    if (isNaN(percentualNum) || percentualNum < 0 || percentualNum > 100) {
-        alert('❌ Digite um número válido entre 0 e 100!');
-        return;
-    }
-
-    const descricao = prompt('Descreva o progresso realizado:');
-
-    if (!descricao || descricao.trim() === '') {
-        alert('❌ A descrição é obrigatória!');
-        return;
-    }
-
-    try {
-        const usuarioLogado = storage.getUsuarioLogado();
-        storage.adicionarProgresso(trabalhoId, usuarioLogado.id, descricao.trim(), percentualNum);
-
-        // Atualiza status automaticamente baseado no percentual
-        if (percentualNum === 100) {
-            storage.atualizarStatusTrabalho(trabalhoId, 'concluido');
-        } else if (percentualNum > 0) {
-            const trabalho = storage.getTrabalhoPorId(trabalhoId);
-            if (trabalho.status === 'pendente') {
-                storage.atualizarStatusTrabalho(trabalhoId, 'em_andamento');
-            }
-        }
-
-        alert('✅ Progresso registrado com sucesso!');
-        carregarTrabalhos();
-
-    } catch (error) {
-        alert('❌ Erro ao adicionar progresso: ' + error.message);
-    }
-}
-
-// ===== EDITAR TRABALHO =====
-function editarTrabalho(trabalhoId) {
-    alert('🚧 Funcionalidade de edição em desenvolvimento!\n\nPor enquanto, você pode alterar o status e adicionar progresso.');
-}
-
-// ===== DELETAR TRABALHO =====
-function deletarTrabalho(trabalhoId) {
-    const trabalho = storage.getTrabalhoPorId(trabalhoId);
-
-    if (!trabalho) {
-        alert('❌ Trabalho não encontrado!');
-        return;
-    }
-
-    // Confirmação com detalhes
-    const confirmacao = confirm(
-        `⚠️ ATENÇÃO: Deseja realmente deletar este trabalho?\n\n` +
-        `📋 Título: ${trabalho.titulo}\n` +
-        `📅 Data de Entrega: ${new Date(trabalho.dataEntrega).toLocaleDateString('pt-BR')}\n` +
-        `📊 Status: ${formatarStatus(trabalho.status)}\n\n` +
-        `Esta ação NÃO pode ser desfeita!\n` +
-        `Todos os progressos e mensagens também serão deletados.`
-    );
-
-    if (!confirmacao) {
-        return;
-    }
-
-    // Segunda confirmação para segurança
-    const confirmacao2 = confirm(
-        `🔴 ÚLTIMA CONFIRMAÇÃO\n\n` +
-        `Tem CERTEZA ABSOLUTA que deseja deletar "${trabalho.titulo}"?\n\n` +
-        `Clique em OK para DELETAR PERMANENTEMENTE.`
-    );
-
-    if (!confirmacao2) {
-        alert('✅ Operação cancelada. O trabalho foi preservado.');
-        return;
-    }
-
-    try {
-        // Deleta o trabalho
-        storage.deletarTrabalho(trabalhoId);
-
-        alert('✅ Trabalho deletado com sucesso!\n\nTodos os dados relacionados foram removidos.');
-
-        // Recarrega a lista de trabalhos
-        carregarTrabalhos();
-
-    } catch (error) {
-        alert('❌ Erro ao deletar trabalho: ' + error.message);
-        console.error('Erro:', error);
-    }
-}
-
-// ===== FECHAR MODAL =====
-document.querySelector('.fechar-modal')?.addEventListener('click', function() {
-    document.getElementById('modal-detalhes').style.display = 'none';
-});
-
-window.addEventListener('click', function(event) {
-    const modal = document.getElementById('modal-detalhes');
-    if (event.target === modal) {
-        modal.style.display = 'none';
-    }
-});
-
-// Torna funções globais
-window.abrirDetalhes = abrirDetalhes;
 window.atualizarStatus = atualizarStatus;
-window.adicionarProgresso = adicionarProgresso;
 window.editarTrabalho = editarTrabalho;
 window.deletarTrabalho = deletarTrabalho;
-window.enviarMensagem = enviarMensagem;
+window.abrirDetalhes = abrirDetalhes;
 window.fecharModalMembros = fecharModalMembros;
 window.enviarConviteEquipe = enviarConviteEquipe;
-window.removerMembroEquipe = removerMembroEquipe;
-window.cancelarConvite = cancelarConvite;

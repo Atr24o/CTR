@@ -3,17 +3,19 @@ let avatarSelecionado = null;
 let avatarEmCarregamento = false;
 let usuarioDoPerfil = null;
 
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', async function() {
+    if (!await redirecionarSeNaoLogado()) return;
     const sessao = storage.getUsuarioLogado();
-    if (!storage.isLogado() || !sessao) {
-        alert('Faça login para visualizar seu perfil.');
+    if (!sessao) {
+        await alert('Faça login para visualizar seu perfil.');
         window.location.href = 'Login.html';
         return;
     }
 
-    usuarioDoPerfil = storage.getUsuarioPorId(sessao.id);
-    if (!usuarioDoPerfil) {
-        mostrarMensagem('Não foi possível localizar os dados da sua conta.', 'erro');
+    try {
+        usuarioDoPerfil = await apiRequest('/usuarios/' + sessao.id);
+    } catch (error) {
+        mostrarMensagem(error.message || 'Não foi possível localizar os dados da sua conta.', 'erro');
         return;
     }
 
@@ -25,6 +27,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('form-perfil').addEventListener('submit', salvarPerfil);
     document.getElementById('foto-perfil').addEventListener('change', selecionarFoto);
     document.getElementById('sair-perfil').addEventListener('click', sairDaConta);
+    document.getElementById('excluir-perfil').addEventListener('click', excluirPerfil);
 });
 
 function selecionarFoto(event) {
@@ -68,7 +71,7 @@ function selecionarFoto(event) {
     leitor.readAsDataURL(arquivo);
 }
 
-function salvarPerfil(event) {
+async function salvarPerfil(event) {
     event.preventDefault();
 
     if (avatarEmCarregamento) {
@@ -104,7 +107,12 @@ function salvarPerfil(event) {
     if (avatarSelecionado) dados.avatar = avatarSelecionado;
 
     try {
-        usuarioDoPerfil = storage.atualizarUsuario(usuarioDoPerfil.id, dados);
+        const resposta = await apiRequest('/usuarios/' + usuarioDoPerfil.id, {
+            method: 'PUT',
+            body: dados
+        });
+        usuarioDoPerfil = resposta.usuario;
+        storage.fazerLogin(usuarioDoPerfil);
         avatarSelecionado = null;
         document.getElementById('foto-perfil').value = '';
         document.getElementById('nova-senha').value = '';
@@ -116,11 +124,41 @@ function salvarPerfil(event) {
     }
 }
 
-function sairDaConta() {
-    if (!confirm('Deseja sair da sua conta?')) return;
+async function sairDaConta() {
+    if (!await confirmarPopup('Deseja sair da sua conta?')) return;
 
-    storage.fazerLogout();
-    window.location.href = 'Main_page.html';
+    try {
+        await apiRequest('/logout', { method: 'POST' });
+        storage.fazerLogout();
+        window.location.href = 'Main_page.html';
+    } catch (error) {
+        await alert('Não foi possível encerrar a sessão: ' + error.message);
+    }
+}
+
+async function excluirPerfil() {
+    const confirmado = await confirmarPopup(
+        'Excluir seu perfil é irreversível. As equipes que você criou e os trabalhos delas também serão removidos. Deseja continuar?',
+        'Excluir perfil'
+    );
+    if (!confirmado) return;
+
+    const botao = document.getElementById('excluir-perfil');
+    botao.disabled = true;
+    try {
+        await apiRequest('/usuarios/' + usuarioDoPerfil.id, { method: 'DELETE' });
+        const usuarios = storage.getUsuarios().filter(
+            usuario => String(usuario.id) !== String(usuarioDoPerfil.id)
+        );
+        localStorage.setItem('usuarios', JSON.stringify(usuarios));
+        localStorage.removeItem('equipeAtual');
+        storage.fazerLogout();
+        window.location.href = 'Login.html';
+    } catch (error) {
+        botao.disabled = false;
+        console.error('Erro ao excluir perfil:', error);
+        mostrarMensagem(error.message || 'Não foi possível excluir o perfil.', 'erro');
+    }
 }
 
 function mostrarMensagem(texto, tipo) {

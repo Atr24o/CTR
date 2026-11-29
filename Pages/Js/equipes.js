@@ -7,7 +7,7 @@ async function criarEquipe(nome, descricao, membrosEmails) {
     try {
         const usuario = JSON.parse(localStorage.getItem('usuario'));
         if (!usuario) {
-            alert('❌ Você precisa estar logado');
+            await alert('❌ Você precisa estar logado');
             window.location.href = 'Login.html';
             return;
         }
@@ -28,7 +28,7 @@ async function criarEquipe(nome, descricao, membrosEmails) {
         const dataEquipe = await responseEquipe.json();
 
         if (!responseEquipe.ok) {
-            alert('❌ Erro ao criar equipe: ' + dataEquipe.erro);
+            await alert('❌ Erro ao criar equipe: ' + dataEquipe.erro);
             return null;
         }
 
@@ -43,12 +43,12 @@ async function criarEquipe(nome, descricao, membrosEmails) {
             }
         }
 
-        alert('✅ Equipe criada com sucesso!');
+        await alert('✅ Equipe criada com sucesso!');
         return equipe;
 
     } catch (error) {
         console.error('Erro:', error);
-        alert('❌ Erro de conexão: ' + error.message);
+        await alert('❌ Erro de conexão: ' + error.message);
         return null;
     }
 }
@@ -140,15 +140,15 @@ async function removerMembroEquipe(equipeId, usuarioId) {
         const data = await response.json();
 
         if (response.ok) {
-            alert('✅ ' + data.mensagem);
+            await alert('✅ ' + data.mensagem);
             return true;
         } else {
-            alert('❌ ' + data.erro);
+            await alert('❌ ' + data.erro);
             return false;
         }
     } catch (error) {
         console.error('Erro:', error);
-        alert('❌ Erro de conexão');
+        await alert('❌ Erro de conexão');
         return false;
     }
 }
@@ -159,7 +159,7 @@ async function sairDaEquipe(equipeId) {
         const usuario = JSON.parse(localStorage.getItem('usuario'));
         if (!usuario) return false;
 
-        const confirmacao = confirm('Tem certeza que deseja sair desta equipe?');
+        const confirmacao = await confirmarPopup('Tem certeza que deseja sair desta equipe?');
         if (!confirmacao) return false;
 
         return await removerMembroEquipe(equipeId, usuario.id);
@@ -172,7 +172,7 @@ async function sairDaEquipe(equipeId) {
 // ===== DELETAR EQUIPE =====
 async function deletarEquipe(equipeId) {
     try {
-        const confirmacao = confirm('Tem certeza que deseja deletar esta equipe? Esta ação não pode ser desfeita!');
+        const confirmacao = await confirmarPopup('Tem certeza que deseja deletar esta equipe? Esta ação não pode ser desfeita!');
         if (!confirmacao) return false;
 
         const response = await fetch(`${API_URL}/equipes/${equipeId}`, {
@@ -183,15 +183,15 @@ async function deletarEquipe(equipeId) {
         const data = await response.json();
 
         if (response.ok) {
-            alert('✅ ' + data.mensagem);
+            await alert('✅ ' + data.mensagem);
             return true;
         } else {
-            alert('❌ ' + data.erro);
+            await alert('❌ ' + data.erro);
             return false;
         }
     } catch (error) {
         console.error('Erro:', error);
-        alert('❌ Erro de conexão');
+        await alert('❌ Erro de conexão');
         return false;
     }
 }

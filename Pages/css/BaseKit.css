@@ -21,6 +21,89 @@ body {
     overflow-x: hidden;
 }
 
+.dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(26, 19, 16, 0.62);
+}
+
+.dialog-overlay[hidden],
+.dialog-input[hidden],
+.dialog-button[hidden] {
+    display: none;
+}
+
+.app-dialog {
+    box-sizing: border-box;
+    width: min(100%, 440px);
+    padding: 28px;
+    border: 1px solid rgba(81, 56, 48, 0.18);
+    border-radius: 16px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-raised);
+}
+
+.app-dialog h2 {
+    margin: 0 0 12px;
+    color: var(--color-text);
+    font-size: 22px;
+}
+
+.app-dialog p {
+    margin: 0 0 20px;
+    color: var(--color-muted);
+    white-space: pre-line;
+}
+
+.dialog-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    margin: 0 0 20px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: white;
+    color: var(--color-text);
+    font: inherit;
+}
+
+.dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.dialog-button {
+    min-height: 42px;
+    padding: 9px 18px;
+    border: 1px solid var(--color-primary);
+    border-radius: 8px;
+    background: var(--color-primary);
+    color: white;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.dialog-button:hover {
+    background: var(--color-primary-hover);
+}
+
+.dialog-button--cancel {
+    background: transparent;
+    color: var(--color-text);
+}
+
+.dialog-button--cancel:hover {
+    background: var(--color-surface-warm);
+}
+
 header {
     position: relative;
     box-sizing: border-box;

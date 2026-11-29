@@ -190,7 +190,6 @@
 .btn-detalhes,
 .btn-editar,
 .btn-status,
-.btn-progresso,
 .btn-deletar {
     min-height: 38px;
     padding: 9px 16px;
@@ -208,15 +207,13 @@
 .btn-detalhes,
 .btn-editar,
 .btn-status,
-.btn-progresso,
 .btn-deletar {
     background: #AA8370;
 }
 
 .btn-detalhes:hover,
 .btn-editar:hover,
-.btn-status:hover,
-.btn-progresso:hover {
+.btn-status:hover {
     background: #785d50;
     transform: translateY(-1px);
 }
@@ -228,6 +225,38 @@
 .btn-deletar:hover {
     background: #3a261e;
     transform: translateY(-1px);
+}
+
+.btn-status:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+    transform: none;
+}
+
+.barra-progresso {
+    height: 10px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #eee2d5;
+}
+
+.barra-progresso span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #785d50;
+    transition: width 0.2s ease;
+}
+
+.percentual-progresso {
+    margin: 6px 0 !important;
+    font-size: 13px !important;
+}
+
+.lista-vazia {
+    padding: 20px;
+    color: #6b625d;
+    text-align: center;
 }
 
 .modal {
@@ -321,6 +350,168 @@
 .modal-content button:hover {
     background: #785d50 !important;
     transform: translateY(-1px);
+}
+
+.modal-workflow-content {
+    text-align: left;
+}
+
+.modal-workflow-content label {
+    display: block;
+    margin: 14px 0 6px;
+    color: #2e221d;
+    font-weight: bold;
+}
+
+.modal-workflow-content input,
+.modal-workflow-content select,
+.modal-workflow-content textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 12px;
+}
+
+.modal-workflow-content textarea {
+    resize: vertical;
+}
+
+.fechar-modal-botao {
+    position: absolute;
+    top: 10px;
+    right: 16px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    font-size: 26px;
+}
+
+.workflow-file-note {
+    color: #6b625d !important;
+    font-size: 13px !important;
+}
+
+.workflow-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.workflow-actions .workflow-secondary {
+    background: transparent !important;
+    color: #513830 !important;
+}
+
+.etapa-progresso {
+    margin: 12px 0;
+    padding: 14px;
+    border: 1px solid rgba(81, 56, 48, 0.18);
+    border-radius: 10px;
+    background: #fffaf2;
+}
+
+.etapa-progresso-header,
+.envio-progresso-header,
+.etapa-edicao-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.etapa-progresso-header h4 {
+    margin: 0;
+    color: #2e221d;
+}
+
+.etapa-status,
+.envio-status {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: #eee2d5;
+    color: #513830;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.etapa-status.aprovada,
+.envio-status.aprovado {
+    background: #d7ecdf;
+    color: #245c39;
+}
+
+.etapa-status.em_analise,
+.envio-status.pendente {
+    background: #fff0c7;
+    color: #775510;
+}
+
+.etapa-status.rejeitada,
+.envio-status.rejeitado {
+    background: #f5d9d7;
+    color: #8d3933;
+}
+
+.envio-progresso {
+    margin-top: 12px;
+    padding: 12px;
+    border-left: 3px solid #aa8370;
+    background: white;
+}
+
+.envio-progresso p {
+    margin: 7px 0;
+    overflow-wrap: anywhere;
+}
+
+.envio-progresso a {
+    color: #513830;
+    font-weight: bold;
+}
+
+.mensagem-trabalho {
+    margin: 10px 0;
+    padding: 12px;
+    border-radius: 8px;
+    background: #fffaf2;
+}
+
+.mensagem-trabalho span {
+    margin-left: 8px;
+    color: #6b625d;
+    font-size: 12px;
+}
+
+.mensagem-trabalho p {
+    white-space: pre-wrap;
+}
+
+#form-mensagem-trabalho label {
+    display: block;
+    margin: 14px 0 6px;
+    color: #2e221d;
+    font-weight: bold;
+}
+
+#form-mensagem-trabalho textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 80px;
+    padding: 10px 12px;
+}
+
+.etapa-edicao-row {
+    margin: 10px 0;
+}
+
+.etapa-edicao-row input {
+    flex: 1;
+}
+
+.etapa-edicao-row button {
+    flex: none;
 }
 
 .modal-content hr {
@@ -437,5 +628,20 @@
         width: calc(100% - 30px);
         max-height: 88vh;
         padding: 22px 18px;
+    }
+
+    .workflow-actions {
+        flex-direction: column;
+    }
+
+    .workflow-actions button {
+        width: 100%;
+    }
+
+    .etapa-progresso-header,
+    .envio-progresso-header,
+    .etapa-edicao-row {
+        align-items: stretch;
+        flex-direction: column;
     }
 }

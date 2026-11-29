@@ -36,6 +36,7 @@
 
 .form-grupo input[type="text"],
 .form-grupo input[type="date"],
+.form-grupo input[type="number"],
 .form-grupo select,
 .form-grupo textarea {
     width: 100%;
@@ -52,6 +53,7 @@
 
 .form-grupo input[type="text"]:focus,
 .form-grupo input[type="date"]:focus,
+.form-grupo input[type="number"]:focus,
 .form-grupo select:focus,
 .form-grupo textarea:focus {
     outline: none;
@@ -80,6 +82,38 @@
     margin-top: 5px;
     font-style: italic;
     font-family: Arial, Helvetica, sans-serif;
+}
+
+#etapas-lista {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.etapa-form-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.etapa-form-row input {
+    flex: 1;
+}
+
+.etapa-form-row button,
+#adicionar-etapa {
+    min-height: 42px;
+    padding: 8px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-primary);
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.etapa-form-row button {
+    background: #8d3933;
 }
 
 #preview-anexos {
@@ -341,6 +375,14 @@
 
     #acoes-formulario button {
         width: 100%;
+    }
+
+    .etapa-form-row {
+        align-items: stretch;
+    }
+
+    .etapa-form-row button {
+        flex: none;
     }
 
     .rascunho-item {

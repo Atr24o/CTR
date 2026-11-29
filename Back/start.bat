@@ -9,7 +9,7 @@ echo.
 echo Iniciando servidor...
 echo.
 
-cd /d "C:\Users\Desenvolvimento.MININT-KKPKIJ9\OneDrive\Projeto_Victor\CTR\Back"
+cd /d "%~dp0"
 
 py app.py
 

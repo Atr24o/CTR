@@ -7,12 +7,17 @@ function verificarSessao() {
     return storage.isLogado();
 }
 
-function fazerLogout() {
-    if (confirm('Deseja realmente sair?')) {
-        storage.fazerLogout();
-        usuarioLogado = false;
-        alert('✅ Logout realizado com sucesso!');
-        window.location.href = 'Main_page.html';
+async function fazerLogout() {
+    if (await confirmarPopup('Deseja realmente sair?')) {
+        try {
+            await apiRequest('/logout', { method: 'POST' });
+            storage.fazerLogout();
+            usuarioLogado = false;
+            await alert('✅ Logout realizado com sucesso!');
+            window.location.href = 'Main_page.html';
+        } catch (error) {
+            await alert('❌ Não foi possível encerrar a sessão: ' + error.message);
+        }
     }
 }
 
@@ -66,17 +71,7 @@ function atualizarInterfaceUsuario() {
 
 // ===== MODAL =====
 function mostrarAviso() {
-    const modal = document.getElementById('modalAviso');
-    if (modal) {
-        modal.style.display = 'flex';
-    }
-}
-
-function fecharModal() {
-    const modal = document.getElementById('modalAviso');
-    if (modal) {
-        modal.style.display = 'none';
-    }
+    return mostrarPopup('Você precisa estar logado para criar ou entrar em uma equipe.', 'Acesso restrito');
 }
 
 // ===== VERIFICAÇÃO =====
@@ -97,11 +92,27 @@ function verificarLogin(event) {
     return true;
 }
 
-function redirecionarSeNaoLogado() {
+async function redirecionarSeNaoLogado() {
     if (!verificarSessao()) {
-        alert('❌ Você precisa estar logado para acessar esta página!');
+        await alert('❌ Você precisa estar logado para acessar esta página!');
         window.location.href = 'Main_page.html';
+        return false;
     }
+
+    try {
+        const resposta = await apiRequest('/verificar_sessao');
+        if (!resposta.logado) {
+            storage.fazerLogout();
+            await alert('❌ Sua sessão expirou. Entre novamente.');
+            window.location.href = 'Login.html';
+            return false;
+        }
+        storage.fazerLogin(Object.assign({}, storage.getUsuarioLogado(), resposta.usuario));
+    } catch (error) {
+        await alert('❌ Não foi possível conectar ao servidor: ' + error.message);
+        return false;
+    }
+    return true;
 }
 
 function iniciarBannerSlideshow() {
@@ -163,7 +174,6 @@ function iniciarPagina() {
 
     const linkEntrar = document.getElementById('linkEntrar');
     const linkCriar = document.getElementById('linkCriar');
-    const modal = document.getElementById('modalAviso');
 
     console.log('🔍 Elementos encontrados:');
     console.log('  - linkEntrar:', linkEntrar ? '✅' : '❌');
@@ -177,14 +187,6 @@ function iniciarPagina() {
     if (linkCriar) {
         linkCriar.addEventListener('click', verificarLogin);
         console.log('✅ Evento adicionado ao linkCriar');
-    }
-
-    if (modal) {
-        modal.addEventListener('click', function(event) {
-            if (event.target === this) {
-                fecharModal();
-            }
-        });
     }
 
     console.log('📝 Sistema de armazenamento local ativo');

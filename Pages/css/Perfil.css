@@ -229,6 +229,17 @@
     background: rgba(81, 56, 48, 0.08);
 }
 
+#excluir-perfil {
+    border-color: #983d3b;
+    background: transparent;
+    color: #983d3b;
+}
+
+#excluir-perfil:hover {
+    background: #983d3b;
+    color: white;
+}
+
 @media (max-width: 600px) {
     #perfil {
         margin: 20px auto;

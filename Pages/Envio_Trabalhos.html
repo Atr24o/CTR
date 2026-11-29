@@ -72,12 +72,19 @@
         </div>
 
         <div class="form-grupo">
+            <label>Etapas de entrega</label>
+            <p class="file-info">Cada etapa aprovada pelo líder vale uma parte igual do progresso total.</p>
+            <div id="etapas-lista"></div>
+            <button id="adicionar-etapa" type="button">+ Adicionar etapa</button>
+        </div>
+
+        <div class="form-grupo">
             <label for="tags">Tags (separadas por vírgula)</label>
             <input type="text" id="tags" placeholder="Ex: frontend, bug, urgente" value="teste, teste, teste" />
         </div>
 
         <div class="form-grupo">
-            <label for="anexos">Anexos</label>
+            <label for="anexos">Arquivos de referência do trabalho (opcional)</label>
             <input type="file" id="anexos" multiple />
             <p class="file-info">Arquivos suportados: PDF, DOC, DOCX, XLS, XLSX, ZIP, imagens</p>
         </div>
@@ -151,6 +158,8 @@
     </div>
 
     <!-- ⬇️ JAVA SCRIPT AQUI ⬇️ -->
+    <script src="Js/ui.js"></script>
+    <script src="Js/api.js"></script>
     <script src="Js/storage.js"></script>
     <script src="Js/envio_trabalhos.js"></script>
     <script src="Js/main.js"></script>

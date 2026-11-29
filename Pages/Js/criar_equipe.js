@@ -1,20 +1,14 @@
-// criar_equipe.js - Lógica da página Criar_Equipe.html
-
 let membrosConvidados = [];
 
-// ===== INICIALIZAÇÃO =====
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('🚀 Página Criar Equipe carregada');
-    redirecionarSeNaoLogado();
+document.addEventListener('DOMContentLoaded', async function() {
+    if (!await redirecionarSeNaoLogado()) return;
 
-    const usuario = storage.getUsuarioLogado();
-    atualizarBotaoUsuario(usuario);
+    atualizarBotaoUsuario(storage.getUsuarioLogado());
     configurarEventos();
-    carregarConvitesPendentes();
     renderizarMembros();
+    await carregarConvitesPendentes();
 });
 
-// ===== ATUALIZAR BOTÃO USUÁRIO =====
 function atualizarBotaoUsuario(usuario) {
     const botaoUser = document.getElementById('user');
     if (botaoUser && usuario) {
@@ -22,229 +16,196 @@ function atualizarBotaoUsuario(usuario) {
     }
 }
 
-// ===== CONFIGURAR EVENTOS =====
 function configurarEventos() {
     const inputBusca = document.getElementById('busca');
     const btnCriar = document.getElementById('criar');
 
     if (inputBusca) {
-        inputBusca.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                adicionarMembro();
-            }
+        inputBusca.addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') adicionarMembro();
         });
     }
-
-    if (btnCriar) {
-        btnCriar.addEventListener('click', criarEquipeHandler);
-    }
+    if (btnCriar) btnCriar.addEventListener('click', criarEquipeHandler);
 }
 
-// ===== ADICIONAR MEMBRO À LISTA =====
-function adicionarMembro() {
+async function adicionarMembro() {
     const inputBusca = document.getElementById('busca');
     const email = inputBusca.value.trim();
 
-    if (!email) {
-        alert('⚠️ Digite um email');
+    if (!email || !email.includes('@') || !email.includes('.')) {
+        await alert('⚠️ Digite um email válido.');
         return;
     }
 
-    if (!email.includes('@') || !email.includes('.')) {
-        alert('⚠️ Email inválido');
-        return;
+    try {
+        const usuarios = await apiRequest('/usuarios');
+        const usuario = usuarios.find(item => item.email.toLowerCase() === email.toLowerCase());
+        if (!usuario) {
+            await alert('❌ Usuário não encontrado. Peça para a pessoa criar uma conta primeiro.');
+            return;
+        }
+
+        const usuarioLogado = storage.getUsuarioLogado();
+        if (usuario.id === usuarioLogado.id) {
+            await alert('⚠️ Você não pode convidar a si mesmo.');
+            return;
+        }
+        if (membrosConvidados.some(membro => membro.id === usuario.id)) {
+            await alert('⚠️ Este usuário já foi adicionado.');
+            return;
+        }
+
+        membrosConvidados.push(usuario);
+        inputBusca.value = '';
+        renderizarMembros();
+        await alert('✅ ' + usuario.nome + ' adicionado à lista!');
+    } catch (error) {
+        await alert('❌ Não foi possível buscar esse usuário: ' + error.message);
     }
-
-    // Verifica se o usuário existe
-    const usuario = storage.getUsuarioPorEmail(email);
-    if (!usuario) {
-        alert('❌ Usuário não encontrado com este email!\nPeça para a pessoa criar uma conta primeiro.');
-        return;
-    }
-
-    const usuarioLogado = storage.getUsuarioLogado();
-    if (usuario.id === usuarioLogado.id) {
-        alert('⚠️ Você não pode convidar a si mesmo');
-        return;
-    }
-
-    // Verifica se já foi adicionado
-    if (membrosConvidados.find(m => m.id === usuario.id)) {
-        alert('⚠️ Este usuário já foi adicionado');
-        return;
-    }
-
-    membrosConvidados.push(usuario);
-    inputBusca.value = '';
-    renderizarMembros();
-
-    alert('✅ ' + usuario.nome + ' adicionado à lista!');
 }
 
-// ===== RENDERIZAR MEMBROS =====
 function renderizarMembros() {
     const container = document.querySelector('#equipe .grid');
     if (!container) return;
 
-    container.innerHTML = '';
-
+    container.replaceChildren();
     const usuarioLogado = storage.getUsuarioLogado();
-
-    // Adiciona o líder primeiro
-    const divLider = document.createElement('div');
-    divLider.id = 'membros';
-    divLider.className = 'membro-lider';
-    divLider.innerHTML = `
-        <p><strong>👑 ${usuarioLogado.nome}</strong></p>
-        <span style="font-size: 12px; color: #666;">${usuarioLogado.email}</span>
+    const lider = document.createElement('div');
+    lider.id = 'membros';
+    lider.innerHTML = `
+        <p><strong>👑 <span class="nome-lider"></span></strong></p>
+        <span class="email-lider"></span>
         <span style="font-size: 11px; color: #007bff; margin-top: 5px; display: block;">Líder da Equipe</span>
     `;
-    container.appendChild(divLider);
+    lider.querySelector('.nome-lider').textContent = usuarioLogado.nome || 'Usuário';
+    lider.querySelector('.email-lider').textContent = usuarioLogado.email || '';
+    container.appendChild(lider);
 
-    // Adiciona membros convidados
     if (membrosConvidados.length === 0) {
-        const divVazio = document.createElement('div');
-        divVazio.id = 'membros';
-        divVazio.innerHTML = '<p style="color: #999;">Nenhum membro adicionado ainda</p>';
-        container.appendChild(divVazio);
-    } else {
-        membrosConvidados.forEach((membro, index) => {
-            const div = document.createElement('div');
-            div.id = 'membros';
-            div.innerHTML = `
-                <p><strong>${membro.nome}</strong></p>
-                <span style="font-size: 12px; color: #666;">${membro.email}</span>
-                <span style="font-size: 11px; color: #999;">${membro.profissao || 'Sem profissão'}</span>
-                <button onclick="removerMembroLista(${index})" style="
-                    background: #dc3545;
-                    color: white;
-                    border: none;
-                    padding: 5px 10px;
-                    border-radius: 5px;
-                    cursor: pointer;
-                    margin-top: 8px;
-                    font-size: 12px;
-                ">Remover</button>
-            `;
-            container.appendChild(div);
-        });
+        const vazio = document.createElement('div');
+        vazio.id = 'membros';
+        vazio.textContent = 'Nenhum membro adicionado ainda.';
+        container.appendChild(vazio);
+        return;
     }
+
+    membrosConvidados.forEach((membro, index) => {
+        const card = document.createElement('div');
+        card.id = 'membros';
+        const nome = document.createElement('p');
+        const forte = document.createElement('strong');
+        forte.textContent = membro.nome;
+        nome.appendChild(forte);
+        const email = document.createElement('span');
+        email.textContent = membro.email;
+        const remover = document.createElement('button');
+        remover.type = 'button';
+        remover.textContent = 'Remover';
+        remover.addEventListener('click', () => removerMembroLista(index));
+        card.append(nome, email, remover);
+        container.appendChild(card);
+    });
 }
 
-// ===== REMOVER MEMBRO DA LISTA =====
-function removerMembroLista(index) {
+async function removerMembroLista(index) {
     const membro = membrosConvidados[index];
-    if (confirm('Remover ' + membro.nome + ' da lista?')) {
+    if (membro && await confirmarPopup('Remover ' + membro.nome + ' da lista?')) {
         membrosConvidados.splice(index, 1);
         renderizarMembros();
     }
 }
 
-// ===== CRIAR EQUIPE =====
-function criarEquipeHandler() {
-    const nomeEquipe = prompt('Digite o nome da equipe:');
-
-    if (!nomeEquipe || nomeEquipe.trim() === '') {
-        alert('⚠️ Nome da equipe é obrigatório');
+async function criarEquipeHandler() {
+    const nomeEquipe = await solicitarTextoPopup('Digite o nome da equipe:', {
+        title: 'Criar equipe',
+        placeholder: 'Nome da equipe'
+    });
+    if (!nomeEquipe || !nomeEquipe.trim()) {
+        await alert('⚠️ Nome da equipe é obrigatório.');
         return;
     }
 
-    const descricao = prompt('Digite uma descrição para a equipe (opcional):') || '';
+    const descricao = await solicitarTextoPopup('Digite uma descrição para a equipe (opcional):', {
+        title: 'Descrição da equipe',
+        placeholder: 'Descrição (opcional)'
+    }) || '';
 
     try {
-        const usuarioLogado = storage.getUsuarioLogado();
-
-        // Cria a equipe
-        const equipe = storage.criarEquipe(nomeEquipe.trim(), descricao, usuarioLogado);
-
-        // Envia convites
-        let convitesEnviados = 0;
-        membrosConvidados.forEach(membro => {
-            try {
-                storage.criarConvite(equipe.id, usuarioLogado.id, membro.email);
-                convitesEnviados++;
-            } catch (error) {
-                console.error('Erro ao enviar convite:', error);
-            }
+        const resposta = await apiRequest('/equipes', {
+            method: 'POST',
+            body: { nome: nomeEquipe.trim(), descricao: descricao.trim() }
         });
-
-        alert('✅ Equipe "' + nomeEquipe + '" criada com sucesso!\n' +
-              (convitesEnviados > 0 ? convitesEnviados + ' convite(s) enviado(s)!' : 'Convide membros depois.'));
-
-        // Limpa e redireciona
+        const resultados = await Promise.all(membrosConvidados.map(async function(membro) {
+            try {
+                await apiRequest('/convites', {
+                    method: 'POST',
+                    body: { equipe_id: resposta.equipe.id, email: membro.email }
+                });
+                return null;
+            } catch (error) {
+                return membro.email + ': ' + error.message;
+            }
+        }));
+        const falhas = resultados.filter(Boolean);
+        const mensagem = falhas.length
+            ? `Equipe criada. Alguns convites não puderam ser enviados:\n${falhas.join('\n')}`
+            : `Equipe "${resposta.equipe.nome}" criada com sucesso!`;
+        await alert(mensagem);
         membrosConvidados = [];
-        setTimeout(() => {
-            window.location.href = 'Entrar_Equipes.html';
-        }, 500);
-
+        window.location.href = 'Entrar_Equipes.html';
     } catch (error) {
-        alert('❌ Erro ao criar equipe: ' + error.message);
-        console.error('Erro:', error);
+        await alert('❌ Erro ao criar equipe: ' + error.message);
     }
 }
 
-// ===== CARREGAR CONVITES PENDENTES =====
-function carregarConvitesPendentes() {
+async function carregarConvitesPendentes() {
+    const container = document.querySelector('#convidados .grid');
+    if (!container) return;
+    container.replaceChildren();
+
     try {
-        const usuarioLogado = storage.getUsuarioLogado();
-        if (!usuarioLogado) return;
-
-        // Busca equipes onde o usuário é o líder
-        const todasEquipes = storage.getEquipes();
-        const minhasEquipes = todasEquipes.filter(e => e.liderId === usuarioLogado.id);
-
-        const containerConvites = document.querySelector('#convidados .grid');
-        if (!containerConvites) return;
-
-        containerConvites.innerHTML = '';
+        const usuario = storage.getUsuarioLogado();
+        const equipes = await apiRequest('/equipes/usuario/' + usuario.id);
+        const minhasEquipes = equipes.filter(equipe => equipe.criador_id === usuario.id);
 
         if (minhasEquipes.length === 0) {
-            containerConvites.innerHTML = '<div id="convite"><p style="color: #999;">Você ainda não criou nenhuma equipe</p></div>';
+            container.innerHTML = '<div id="convite"><p class="vazio-equipes"></p></div>';
+            container.querySelector('.vazio-equipes').textContent = 'Você ainda não criou nenhuma equipe.';
             return;
         }
 
-        minhasEquipes.forEach(equipe => {
-            // Conta membros e convites pendentes
-            const numMembros = equipe.membros.length;
-            const convitesPendentes = storage.getConvites().filter(c =>
-                c.equipeId === equipe.id && c.status === 'pendente'
-            ).length;
-
-            const div = document.createElement('div');
-            div.id = 'convite';
-            div.style.cursor = 'pointer';
-            div.innerHTML = `
-                <p><strong>👑 ${equipe.nome}</strong></p>
-                <p style="font-size: 12px; color: #666; margin: 5px 0;">${equipe.descricao || 'Sem descrição'}</p>
-                <p style="font-size: 11px; color: #007bff; margin: 3px 0;">👥 ${numMembros} membro(s)</p>
-                <p style="font-size: 11px; color: #ff9800; margin: 3px 0;">📧 ${convitesPendentes} convite(s) pendente(s)</p>
-                <p style="font-size: 10px; color: #999; margin: 5px 0;">Criada em: ${new Date(equipe.dataCriacao).toLocaleDateString('pt-BR')}</p>
-                <button onclick="gerenciarEquipe('${equipe.id}')" style="
-                    background: #007bff;
-                    color: white;
-                    border: none;
-                    padding: 8px 15px;
-                    border-radius: 5px;
-                    cursor: pointer;
-                    margin-top: 10px;
-                    font-size: 12px;
-                    width: 100%;
-                ">Gerenciar Equipe</button>
+        const cards = await Promise.all(minhasEquipes.map(async function(equipe) {
+            const [membros, convites] = await Promise.all([
+                apiRequest('/equipes/' + equipe.id + '/membros'),
+                apiRequest('/convites/equipe/' + equipe.id)
+            ]);
+            const pendentes = convites.filter(convite => convite.status === 'pendente').length;
+            const card = document.createElement('div');
+            card.id = 'convite';
+            card.innerHTML = `
+                <p><strong class="equipe-nome"></strong></p>
+                <p class="equipe-descricao"></p>
+                <p class="equipe-membros"></p>
+                <p class="equipe-convites"></p>
+                <button type="button">Gerenciar Equipe</button>
             `;
-            containerConvites.appendChild(div);
-        });
-
+            card.querySelector('.equipe-nome').textContent = '👑 ' + equipe.nome;
+            card.querySelector('.equipe-descricao').textContent = equipe.descricao || 'Sem descrição';
+            card.querySelector('.equipe-membros').textContent = `👥 ${membros.length} membro(s)`;
+            card.querySelector('.equipe-convites').textContent = `📧 ${pendentes} convite(s) pendente(s)`;
+            card.querySelector('button').addEventListener('click', () => gerenciarEquipe(equipe.id));
+            return card;
+        }));
+        cards.forEach(card => container.appendChild(card));
     } catch (error) {
-        console.error('Erro ao carregar equipes:', error);
+        await alert('❌ Não foi possível carregar suas equipes: ' + error.message);
     }
 }
 
 function gerenciarEquipe(equipeId) {
-    // Salva ID da equipe e redireciona para página de trabalhos
     localStorage.setItem('equipeAtual', equipeId);
     window.location.href = 'Trabalhos_Lancados.html';
 }
 
-// Torna funções disponíveis globalmente
 window.removerMembroLista = removerMembroLista;
 window.gerenciarEquipe = gerenciarEquipe;

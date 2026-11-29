@@ -114,10 +114,19 @@ class StorageManager {
 
     // ===== SESSÃO =====
     fazerLogin(usuario) {
-        const { senha, avatar, ...usuarioSemSenha } = usuario;
-        localStorage.setItem('usuarioLogado', JSON.stringify(usuarioSemSenha));
+        const { senha, ...usuarioSemSenha } = usuario;
+        const { avatar, ...dadosDaSessao } = usuarioSemSenha;
+        const usuarios = this.getUsuarios();
+        const indice = usuarios.findIndex(item => item.id === usuarioSemSenha.id);
+        if (indice === -1) {
+            usuarios.push(usuarioSemSenha);
+        } else {
+            usuarios[indice] = { ...usuarios[indice], ...usuarioSemSenha };
+        }
+        localStorage.setItem('usuarios', JSON.stringify(usuarios));
+        localStorage.setItem('usuarioLogado', JSON.stringify(dadosDaSessao));
         localStorage.setItem('tokenUsuario', 'token_' + Date.now());
-        return usuarioSemSenha;
+        return dadosDaSessao;
     }
 
     fazerLogout() {

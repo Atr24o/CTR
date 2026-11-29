@@ -178,6 +178,40 @@
         </div>
     </div>
 
+    <div id="modal-envio-etapa" class="modal" style="display: none;">
+        <div class="modal-content modal-workflow-content">
+            <button class="fechar-modal-botao" type="button" data-fechar-modal="modal-envio-etapa" aria-label="Fechar">&times;</button>
+            <h2>Enviar progresso para revisão</h2>
+            <form id="form-envio-etapa">
+                <label for="etapa-envio-id">Próxima etapa</label>
+                <select id="etapa-envio-id" required></select>
+                <label for="descricao-envio">Descrição do progresso (opcional)</label>
+                <textarea id="descricao-envio" rows="3" maxlength="2000" placeholder="Conte o que foi realizado"></textarea>
+                <label for="arquivo-envio">Arquivo de comprovação</label>
+                <input id="arquivo-envio" type="file" required>
+                <p class="workflow-file-note">Limite: 16 MB. A porcentagem só avança quando o líder aprovar o envio.</p>
+                <div class="workflow-actions">
+                    <button type="submit">Enviar para o líder</button>
+                    <button type="button" class="workflow-secondary" data-fechar-modal="modal-envio-etapa">Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-editar-etapas" class="modal" style="display: none;">
+        <div class="modal-content modal-workflow-content">
+            <button class="fechar-modal-botao" type="button" data-fechar-modal="modal-editar-etapas" aria-label="Fechar">&times;</button>
+            <h2>Editar etapas do trabalho</h2>
+            <p class="workflow-file-note">Etapas aprovadas ou aguardando revisão não podem ser removidas. O progresso é recalculado igualmente entre as etapas.</p>
+            <div id="etapas-edicao-lista"></div>
+            <div class="workflow-actions">
+                <button id="adicionar-etapa-edicao" type="button">+ Adicionar etapa</button>
+                <button id="salvar-etapas" type="button">Salvar etapas</button>
+                <button type="button" class="workflow-secondary" data-fechar-modal="modal-editar-etapas">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
     <div id="voltar-equipe">
         <a href="Entrar_Equipes.html">
             <button id="btn-voltar">
@@ -187,6 +221,8 @@
     </div>
 
     <!-- ⬇️ JAVA SCRIPT AQUI ⬇️ -->
+    <script src="Js/ui.js"></script>
+    <script src="Js/api.js"></script>
     <script src="Js/storage.js"></script>
     <script src="Js/trabalhos_lancados.js"></script>
     <script src="Js/main.js"></script>

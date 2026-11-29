@@ -1,0 +1,4 @@
+Back/storage/data/
+Back/storage/uploads/
+__pycache__/
+*.py[cod]
