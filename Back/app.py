@@ -845,8 +845,12 @@ def index():
 def serve_static(filename):
     return send_from_directory(str(PAGES_DIR), filename)
 
+import os
+
 if __name__ == '__main__':
     print("🚀 Servidor iniciado com armazenamento LOCAL")
     print("📁 Dados salvos em: Back/storage/data/")
     print("🔄 Para migrar para banco de dados, basta substituir LocalStorage por DAO")
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port)
