@@ -144,15 +144,15 @@ header h1 a {
     border-radius: 12px;
     padding: 8px;
     cursor: pointer;
-    position: absolute;
-    top: 5px;
-    right: 20px;
+    position: relative;
+    top: auto;
+    right: auto;
     z-index: 1000;
-    transition: transform 0.2s;
+    transition: background-color 0.2s, border-color 0.2s;
     overflow: hidden;
     white-space: nowrap;
-    width: 80px;
-    color: transparent;
+    min-width: 44px;
+    max-width: 220px;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -161,6 +161,7 @@ header h1 a {
 
 #user img {
     display: block;
+    flex: 0 0 40px;
     height: 40px;
     width: 40px;
     box-sizing: border-box;
@@ -171,27 +172,23 @@ header h1 a {
 
 #user::before {
     content: attr(data-text);
-    display: inline-block;
-    transform: translateX(100%);
-    opacity: 0;
-    transition: all 0.4s ease 0.1s;
-    margin-right: 0px;
+    display: block;
+    min-width: 0;
+    max-width: 145px;
+    margin-right: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 1;
 }
 
 #user:hover {
     width: auto;
-    color: white;
-    padding: 8px 12px;
+    border-color: rgba(255, 255, 255, 0.45);
+    background: rgba(255, 255, 255, 0.08);
 }
 
 #user:hover img {
-    transform: translateX(10px);
-    transition: transform 0.2s;
-}
-
-#user:hover::before {
-    transform: translateX(0);
-    opacity: 1;
+    transform: none;
 }
 
 .app-social-nav {
@@ -199,7 +196,7 @@ header h1 a {
     align-items: center;
     gap: 8px;
     margin-left: auto;
-    margin-right: 100px;
+    margin-right: 12px;
     font: 14px Arial, Helvetica, sans-serif;
 }
 
@@ -347,29 +344,51 @@ textarea:focus-visible {
     header {
         min-height: 60px;
         height: auto;
-        padding: 8px 16px;
-        flex-wrap: wrap;
+        padding: 8px 12px;
+        flex-wrap: nowrap;
     }
 
     header h1 {
+        flex: 0 0 auto;
         font-size: 30px;
     }
 
     #user {
-        top: 4px;
-        right: 12px;
-        transform: none;
+        position: relative;
+        top: auto;
+        right: auto;
+        min-width: 44px;
+        max-width: 120px;
+        padding: 6px;
+    }
+
+    #user::before {
+        max-width: 72px;
+        margin-right: 6px;
+        font-size: 13px;
+    }
+
+    #user img {
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
     }
 
     .app-social-nav {
-        order: 2;
-        width: calc(100% - 70px);
+        order: initial;
+        width: auto;
         justify-content: center;
-        margin: 6px 70px 0 0;
+        margin: 0 8px 0 auto;
+    }
+
+    .app-social-nav a,
+    .app-social-nav button {
+        width: 38px;
+        height: 38px;
     }
 
     .app-notification-panel {
-        top: 108px;
+        top: 68px;
         right: 12px;
     }
 
