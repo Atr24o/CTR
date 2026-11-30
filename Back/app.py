@@ -845,26 +845,8 @@ def index():
 def serve_static(filename):
     return send_from_directory(str(PAGES_DIR), filename)
 
-import os
-from flask import Flask
-
-app = Flask(__name__)
-
-import os
-from flask import Flask, request, jsonify
-
-app = Flask(__name__)
-
-@app.route('/cadastro', methods=['GET', 'POST'])
-def cadastro():
-    if request.method == 'POST':
-        return jsonify({"status": "sucesso", "mensagem": "Dados recebidos com sucesso!"})
-    return "Página de cadastro a funcionar."
-
 if __name__ == '__main__':
     print("🚀 Servidor iniciado com armazenamento LOCAL")
     print("📁 Dados salvos em: Back/storage/data/")
     print("🔄 Para migrar para banco de dados, basta substituir LocalStorage por DAO")
-    
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port)
+    app.run(debug=True, host='0.0.0.0', port=5000)
