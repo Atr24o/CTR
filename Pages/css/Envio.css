@@ -66,6 +66,15 @@
     min-height: 120px;
 }
 
+#responsavel[multiple] {
+    min-height: 132px;
+    padding: 6px;
+}
+
+#responsavel[multiple] option {
+    padding: 6px;
+}
+
 .form-grupo input[type="file"] {
     padding: 10px;
     border: 1px dashed var(--color-primary);

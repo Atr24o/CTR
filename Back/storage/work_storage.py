@@ -76,6 +76,7 @@ class WorkStorage:
                 'titulo': dados['titulo'],
                 'descricao': dados['descricao'],
                 'responsavel_id': dados['responsavel_id'],
+                'responsaveis_ids': dados.get('responsaveis_ids') or [dados['responsavel_id']],
                 'criado_por_id': dados['criado_por_id'],
                 'data_entrega': dados['data_entrega'],
                 'prioridade': dados.get('prioridade', 'media'),
@@ -166,13 +167,6 @@ class WorkStorage:
                 raise ValueError('Esta etapa já foi aprovada.')
             if etapa['status'] == 'em_analise':
                 raise ValueError('Esta etapa já tem um envio aguardando revisão.')
-
-            proxima_etapa = next(
-                (item for item in trabalho['etapas'] if item['status'] != 'aprovada'),
-                None
-            )
-            if not proxima_etapa or proxima_etapa['id'] != etapa_id:
-                raise ValueError('Envie as etapas na ordem definida pelo líder.')
 
             envio = {
                 'id': uuid.uuid4().hex,

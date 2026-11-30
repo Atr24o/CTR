@@ -2,6 +2,8 @@
 
 // ===== AUTENTICAÇÃO =====
 let usuarioLogado = false;
+let notificacoesCarregadas = [];
+let assinaturaNotificacoes = '';
 
 function verificarSessao() {
     return storage.isLogado();
@@ -171,6 +173,7 @@ function iniciarPagina() {
     usuarioLogado = verificarSessao();
     atualizarInterfaceUsuario();
     iniciarBannerSlideshow();
+    iniciarNotificacoes();
 
     const linkEntrar = document.getElementById('linkEntrar');
     const linkCriar = document.getElementById('linkCriar');
@@ -182,6 +185,149 @@ function iniciarPagina() {
     if (linkEntrar) {
         linkEntrar.addEventListener('click', verificarLogin);
         console.log('✅ Evento adicionado ao linkEntrar');
+    }
+
+    function iniciarNotificacoes() {
+        if (!storage.isLogado()) return;
+        const header = document.querySelector('body > header');
+        if (!header || document.getElementById('app-social-nav')) return;
+
+        const nav = document.createElement('nav');
+        nav.id = 'app-social-nav';
+        nav.className = 'app-social-nav';
+        nav.setAttribute('aria-label', 'Mensagens e notificações');
+        nav.innerHTML = `
+            <a class="app-social-chat" href="Chat.html" aria-label="Conversas" title="Conversas">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.7A2.5 2.5 0 0 1 4 13.5z"></path>
+                </svg>
+            </a>
+            <button id="app-notification-toggle" type="button" aria-label="Notificações" title="Notificações" aria-expanded="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"></path>
+                </svg>
+                <span id="app-notification-count" hidden></span>
+            </button>
+        `;
+        const userLink = header.querySelector('#user')?.closest('a');
+        header.insertBefore(nav, userLink || null);
+
+        const panel = document.createElement('section');
+        panel.id = 'app-notification-panel';
+        panel.className = 'app-notification-panel';
+        panel.hidden = true;
+        panel.innerHTML = `
+            <div class="app-notification-heading">
+                <strong>Notificações</strong>
+                <button id="app-notification-read-all" type="button">Marcar todas como lidas</button>
+            </div>
+            <div id="app-notification-list"></div>
+        `;
+        header.appendChild(panel);
+
+        document.getElementById('app-notification-toggle').addEventListener('click', function() {
+            panel.hidden = !panel.hidden;
+            this.setAttribute('aria-expanded', String(!panel.hidden));
+            if (!panel.hidden) atualizarNotificacoes();
+        });
+        document.getElementById('app-notification-read-all').addEventListener('click', marcarTodasNotificacoesLidas);
+        document.addEventListener('click', function(event) {
+            if (!panel.hidden && !panel.contains(event.target) &&
+                !document.getElementById('app-notification-toggle').contains(event.target)) {
+                panel.hidden = true;
+                document.getElementById('app-notification-toggle').setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        atualizarNotificacoes();
+        window.setInterval(function() {
+            if (document.visibilityState === 'visible') atualizarNotificacoes();
+        }, 5000);
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'visible') atualizarNotificacoes();
+        });
+    }
+
+    async function atualizarNotificacoes() {
+        try {
+            const resposta = await apiRequest('/notificacoes');
+            notificacoesCarregadas = resposta.notificacoes || [];
+            document.getElementById('app-notification-count').textContent =
+                resposta.nao_lidas ? String(resposta.nao_lidas) : '';
+            document.getElementById('app-notification-count').hidden = !resposta.nao_lidas;
+            document.getElementById('app-notification-toggle').setAttribute(
+                'aria-label',
+                resposta.nao_lidas
+                    ? `Notificações, ${resposta.nao_lidas} não lidas`
+                    : 'Notificações'
+            );
+            const assinatura = JSON.stringify(notificacoesCarregadas);
+            if (assinatura !== assinaturaNotificacoes) {
+                assinaturaNotificacoes = assinatura;
+                renderizarNotificacoes();
+            }
+        } catch (error) {
+            console.error('Não foi possível carregar as notificações:', error);
+        }
+    }
+
+    function renderizarNotificacoes() {
+        const lista = document.getElementById('app-notification-list');
+        if (!lista) return;
+        lista.replaceChildren();
+        if (!notificacoesCarregadas.length) {
+            const vazio = document.createElement('p');
+            vazio.className = 'app-notification-empty';
+            vazio.textContent = 'Você não tem notificações.';
+            lista.appendChild(vazio);
+            return;
+        }
+
+        notificacoesCarregadas.forEach(function(notificacao) {
+            const botao = document.createElement('button');
+            botao.type = 'button';
+            botao.className = 'app-notification-item';
+            if (!notificacao.lida) botao.classList.add('nao-lida');
+            const texto = document.createElement('span');
+            texto.textContent = notificacao.texto;
+            const data = document.createElement('small');
+            data.textContent = new Date(notificacao.data_criacao).toLocaleString('pt-BR');
+            botao.append(texto, data);
+            botao.addEventListener('click', function() {
+                abrirNotificacao(notificacao);
+            });
+            lista.appendChild(botao);
+        });
+    }
+
+    async function abrirNotificacao(notificacao) {
+        try {
+            await apiRequest('/notificacoes/' + notificacao.id + '/ler', { method: 'POST' });
+            if (notificacao.tipo === 'mensagem') {
+                window.location.href = 'Chat.html?usuario=' +
+                    encodeURIComponent(notificacao.remetente.id);
+            } else if ([
+                'envio_progresso',
+                'envio_aprovado',
+                'envio_rejeitado'
+            ].includes(notificacao.tipo)) {
+                window.location.href = 'Trabalhos_Lancados.html?trabalho=' +
+                    encodeURIComponent(notificacao.referencia_id);
+            } else {
+                window.location.href = 'Entrar_Equipes.html';
+            }
+        } catch (error) {
+            await alert('Não foi possível abrir a notificação: ' + error.message);
+        }
+    }
+
+    async function marcarTodasNotificacoesLidas() {
+        try {
+            await apiRequest('/notificacoes/ler-todas', { method: 'POST' });
+            await atualizarNotificacoes();
+        } catch (error) {
+            await alert('Não foi possível atualizar as notificações: ' + error.message);
+        }
     }
 
     if (linkCriar) {

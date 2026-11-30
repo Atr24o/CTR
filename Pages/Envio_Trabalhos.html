@@ -28,14 +28,11 @@
         </div>
 
         <div class="form-grupo">
-            <label for="responsavel">Responsável</label>
-            <select id="responsavel">
-                <option value="">Selecione um membro da equipe</option>
-                <option value="teste1">teste</option>
-                <option value="teste2">teste</option>
-                <option value="teste3">teste</option>
-                <option value="teste4">teste</option>
-            </select>
+            <label for="responsavel">Membros responsáveis</label>
+            <select id="responsavel" multiple size="5" aria-describedby="responsavel-ajuda"></select>
+            <p id="responsavel-ajuda" class="file-info">
+                Selecione um ou mais membros. Use Ctrl (Windows) ou Cmd (Mac) para selecionar vários.
+            </p>
         </div>
 
         <div class="form-grupo">

@@ -17,7 +17,7 @@ O próprio Flask entrega as páginas do site. Por isso, abra o endereço do serv
 Abra o PowerShell e execute estes comandos. Eles criam um ambiente Python separado para este projeto, instalam as dependências e iniciam o servidor:
 
 ```powershell
-cd C:caminho_para_o_arquivo\CTR\Back
+cd C:\Users\arthu\CTR\Back
 py --version
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip

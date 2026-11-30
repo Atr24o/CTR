@@ -9,6 +9,7 @@ BACK_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACK_DIR))
 
 import app as app_module
+from storage.chat_storage import ChatStorage
 from storage.local_storage import LocalStorage
 from storage.work_storage import WorkStorage
 
@@ -21,6 +22,10 @@ class WorkflowApiTests(unittest.TestCase):
         app_module.work_storage = WorkStorage(
             str(root / 'data'),
             str(root / 'uploads')
+        )
+        app_module.chat_storage = ChatStorage(
+            str(root / 'data'),
+            str(root / 'chat_uploads')
         )
         app_module.app.config.update(TESTING=True)
         self.leader = app_module.app.test_client()
@@ -93,11 +98,11 @@ class WorkflowApiTests(unittest.TestCase):
             content_type='multipart/form-data'
         )
 
-    def decidir_envio(self, etapa, envio, decisao):
+    def decidir_envio(self, etapa, envio, decisao, feedback='Revisado'):
         return self.leader.post(
             f"/api/trabalhos/{self.work['id']}/etapas/{etapa['id']}"
             f"/envios/{envio['id']}/decisao",
-            json={'decisao': decisao, 'feedback': 'Revisado'}
+            json={'decisao': decisao, 'feedback': feedback}
         )
 
     def test_progress_advances_only_after_leader_approval(self):
@@ -124,6 +129,106 @@ class WorkflowApiTests(unittest.TestCase):
             f"/api/equipes/{self.team_id}/trabalhos"
         )
         self.assertEqual(response.get_json()[0]['percentual'], 50)
+
+    def test_submission_for_selected_stage_notifies_team_creator(self):
+        etapa = self.work['etapas'][1]
+        response = self.enviar_arquivo(etapa)
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+        notificacoes = self.leader.get('/api/notificacoes').get_json()['notificacoes']
+        self.assertTrue(any(
+            notificacao['tipo'] == 'envio_progresso'
+            and notificacao['referencia_id'] == self.work['id']
+            and 'Revisar' in notificacao['texto']
+            for notificacao in notificacoes
+        ))
+
+    def test_member_gets_notifications_when_submission_is_approved_or_rejected(self):
+        primeira, segunda = self.work['etapas']
+
+        response = self.enviar_arquivo(primeira)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        envio_aprovado = response.get_json()['envio']
+        self.assertEqual(
+            self.decidir_envio(primeira, envio_aprovado, 'aprovado').status_code,
+            200
+        )
+
+        notificacoes = self.worker.get('/api/notificacoes').get_json()['notificacoes']
+        self.assertTrue(any(
+            notificacao['tipo'] == 'envio_aprovado'
+            and notificacao['referencia_id'] == self.work['id']
+            and 'aprovou' in notificacao['texto']
+            for notificacao in notificacoes
+        ))
+
+        response = self.enviar_arquivo(segunda)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        envio_rejeitado = response.get_json()['envio']
+        feedback = 'Inclua evidências do trabalho.'
+        self.assertEqual(
+            self.decidir_envio(
+                segunda,
+                envio_rejeitado,
+                'rejeitado',
+                feedback
+            ).status_code,
+            200
+        )
+
+        notificacoes = self.worker.get('/api/notificacoes').get_json()['notificacoes']
+        self.assertTrue(any(
+            notificacao['tipo'] == 'envio_rejeitado'
+            and notificacao['referencia_id'] == self.work['id']
+            and feedback in notificacao['texto']
+            for notificacao in notificacoes
+        ))
+
+    def test_multiple_responsibles_are_persisted_and_can_submit(self):
+        teammate = app_module.app.test_client()
+        self.create_user(teammate, 'Segundo funcionário', 'segundo@example.com')
+        teammate_user = self.login(teammate, 'segundo@example.com')
+
+        convite = self.leader.post(f'/api/convites', json={
+            'equipe_id': self.team_id,
+            'email': 'segundo@example.com'
+        })
+        self.assertEqual(convite.status_code, 201)
+        convite_id = convite.get_json()['convite']['id']
+        self.assertEqual(
+            teammate.post(f'/api/convites/{convite_id}/aceitar').status_code,
+            200
+        )
+
+        response = self.leader.post(
+            f'/api/equipes/{self.team_id}/trabalhos',
+            json={
+                'titulo': 'Trabalho compartilhado',
+                'descricao': 'Trabalho com mais de um responsável.',
+                'data_entrega': '2030-12-31',
+                'responsaveis_ids': [
+                    self.worker_user['id'],
+                    teammate_user['id']
+                ],
+                'etapas': ['Planejar', 'Executar']
+            }
+        )
+        self.assertEqual(response.status_code, 201, response.get_json())
+        trabalho = response.get_json()
+        self.assertEqual(
+            trabalho['responsaveis_ids'],
+            [self.worker_user['id'], teammate_user['id']]
+        )
+
+        etapa = trabalho['etapas'][0]
+        response = teammate.post(
+            f"/api/trabalhos/{trabalho['id']}/etapas/{etapa['id']}/envios",
+            data={
+                'arquivo': (io.BytesIO(b'arquivo do segundo membro'), 'progresso.txt')
+            },
+            content_type='multipart/form-data'
+        )
+        self.assertEqual(response.status_code, 201, response.get_json())
 
     def test_only_team_creator_can_review_or_change_stages(self):
         etapa = self.work['etapas'][0]
@@ -169,6 +274,58 @@ class WorkflowApiTests(unittest.TestCase):
             json={'etapas': [{'nome': 'Apenas uma etapa'}]}
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_chat_is_limited_to_members_of_a_shared_team(self):
+        outsider = app_module.app.test_client()
+        self.create_user(outsider, 'Pessoa externa', 'externo@example.com')
+        outsider_user = self.login(outsider, 'externo@example.com')
+
+        response = self.leader.get('/api/chat/contatos')
+        self.assertEqual(response.status_code, 200)
+        contatos_ids = [contato['id'] for contato in response.get_json()]
+        self.assertEqual(
+            contatos_ids,
+            [self.worker_user['id']]
+        )
+        self.assertNotIn(outsider_user['id'], contatos_ids)
+
+        response = outsider.get(
+            f"/api/chat/contatos/{self.leader_user['id']}"
+        )
+        self.assertEqual(response.status_code, 403)
+
+        conversa = (
+            f"/api/chat/conversas/{self.leader_user['id']}/mensagens"
+        )
+        self.assertEqual(outsider.get(conversa).status_code, 403)
+        self.assertEqual(
+            outsider.post(conversa, json={'conteudo': 'Mensagem externa'}).status_code,
+            403
+        )
+
+        response = self.leader.post(
+            f"/api/chat/conversas/{self.worker_user['id']}/mensagens",
+            json={'conteudo': 'Mensagem da equipe'}
+        )
+        self.assertEqual(response.status_code, 201)
+        mensagem_id = response.get_json()['id']
+
+        notificacoes = self.worker.get('/api/notificacoes').get_json()['notificacoes']
+        self.assertTrue(any(
+            notificacao['tipo'] == 'mensagem'
+            and notificacao['remetente_id'] == self.leader_user['id']
+            for notificacao in notificacoes
+        ))
+        mensagens = self.worker.get(
+            f"/api/chat/conversas/{self.leader_user['id']}/mensagens"
+        ).get_json()
+        self.assertEqual(mensagens[-1]['conteudo'], 'Mensagem da equipe')
+
+        response = outsider.patch(
+            f'/api/chat/mensagens/{mensagem_id}',
+            json={'conteudo': 'Alteração externa'}
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_team_deletion_is_creator_only_and_removes_work_files(self):
         nome_arquivo = 'anexo-equipe.pdf'

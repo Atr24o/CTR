@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CTR - Conversas</title>
+    <link rel="stylesheet" href="css/BaseKit.css">
+    <link rel="stylesheet" href="css/Chat.css">
+</head>
+<body id="PgChat">
+    <header>
+        <h1><a href="Main_page.html">CTR</a></h1>
+        <a href="Perfil.html">
+            <button id="user" data-text="Usuário">
+                <img src="css/images/User.png" alt="Foto do perfil" class="logo-do-botao">
+            </button>
+        </a>
+    </header>
+
+    <main class="chat-layout">
+        <aside class="chat-sidebar" aria-label="Conversas">
+            <div class="chat-sidebar-header">
+                <h2>Conversas</h2>
+                <input id="chat-busca" type="search" placeholder="Buscar pessoas da equipe" aria-label="Buscar conversas">
+            </div>
+            <div id="chat-contatos" class="chat-contatos" aria-live="polite">
+                <p class="chat-vazio">Carregando pessoas da equipe...</p>
+            </div>
+        </aside>
+
+        <section class="chat-painel" aria-label="Conversa selecionada">
+            <div id="chat-intro" class="chat-intro">
+                <h2>Converse com sua equipe</h2>
+                <p>Selecione uma pessoa da sua equipe para iniciar uma conversa.</p>
+            </div>
+            <div id="chat-conversa" class="chat-conversa" hidden>
+                <header class="conversa-cabecalho">
+                    <div class="conversa-identidade">
+                        <img id="conversa-avatar" src="css/images/User.png" alt="">
+                        <div>
+                            <h2 id="conversa-nome"></h2>
+                            <p id="conversa-status"></p>
+                        </div>
+                    </div>
+                    <div class="conversa-acoes">
+                        <button id="ver-perfil-contato" type="button">Ver perfil</button>
+                        <button id="bloquear-contato" type="button">Bloquear</button>
+                    </div>
+                </header>
+
+                <div id="chat-mensagens" class="chat-mensagens" aria-live="polite"></div>
+                <p id="chat-aviso-bloqueio" class="chat-aviso-bloqueio" hidden></p>
+
+                <form id="chat-formulario" class="chat-formulario">
+                    <div id="chat-resposta-preview" class="chat-resposta-preview" hidden>
+                        <div>
+                            <strong>Respondendo a <span id="chat-resposta-autor"></span></strong>
+                            <p id="chat-resposta-conteudo"></p>
+                        </div>
+                        <button id="chat-cancelar-resposta" type="button" aria-label="Cancelar resposta">&times;</button>
+                    </div>
+                    <textarea id="chat-texto" maxlength="4000" rows="2" placeholder="Escreva uma mensagem..." aria-label="Mensagem"></textarea>
+                    <div class="chat-formulario-acoes">
+                        <label class="chat-anexo-label" for="chat-arquivo">Foto ou vídeo</label>
+                        <input id="chat-arquivo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
+                        <span id="chat-arquivo-nome"></span>
+                        <button id="chat-remover-arquivo" type="button" hidden>Remover mídia</button>
+                        <button id="chat-enviar" type="submit">Enviar</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <div id="chat-editor" class="chat-overlay" hidden>
+        <section class="chat-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="editor-titulo">
+            <button class="chat-fechar" type="button" data-fechar-editor aria-label="Fechar editor">&times;</button>
+            <h2 id="editor-titulo">Editar mídia</h2>
+            <div id="editor-preview" class="editor-preview"></div>
+            <div id="editor-controles" class="editor-controles"></div>
+            <p id="editor-erro" class="chat-erro" aria-live="polite"></p>
+            <div class="editor-acoes">
+                <button type="button" data-fechar-editor>Cancelar</button>
+                <button id="editor-aplicar" type="button">Aplicar edição</button>
+            </div>
+        </section>
+    </div>
+
+    <div id="chat-perfil-overlay" class="chat-overlay" hidden>
+        <section class="chat-perfil-dialog" role="dialog" aria-modal="true" aria-labelledby="perfil-contato-titulo">
+            <button class="chat-fechar" type="button" data-fechar-perfil aria-label="Fechar perfil">&times;</button>
+            <img id="perfil-contato-avatar" src="css/images/User.png" alt="">
+            <h2 id="perfil-contato-titulo"></h2>
+            <p id="perfil-contato-profissao"></p>
+            <p id="perfil-contato-email"></p>
+            <div id="perfil-contato-equipes"></div>
+        </section>
+    </div>
+
+    <div id="chat-encaminhar-overlay" class="chat-overlay" hidden>
+        <section class="chat-actions-dialog" role="dialog" aria-modal="true" aria-labelledby="chat-encaminhar-titulo">
+            <button class="chat-fechar" type="button" data-fechar-encaminhar aria-label="Fechar encaminhamento">&times;</button>
+            <h2 id="chat-encaminhar-titulo">Encaminhar mensagem</h2>
+            <label for="chat-encaminhar-destinatario">Pessoa da equipe</label>
+            <select id="chat-encaminhar-destinatario"></select>
+            <div class="editor-acoes">
+                <button type="button" data-fechar-encaminhar>Cancelar</button>
+                <button id="chat-confirmar-encaminhamento" type="button">Encaminhar</button>
+            </div>
+        </section>
+    </div>
+
+    <div id="chat-dados-midia-overlay" class="chat-overlay" hidden>
+        <section class="chat-actions-dialog" role="dialog" aria-modal="true" aria-labelledby="chat-dados-midia-titulo">
+            <button class="chat-fechar" type="button" data-fechar-dados-midia aria-label="Fechar detalhes">&times;</button>
+            <h2 id="chat-dados-midia-titulo">Dados da mídia</h2>
+            <dl id="chat-dados-midia-lista" class="chat-dados-midia-lista"></dl>
+        </section>
+    </div>
+
+    <script src="Js/ui.js"></script>
+    <script src="Js/api.js"></script>
+    <script src="Js/storage.js"></script>
+    <script src="Js/main.js"></script>
+    <script src="Js/chat.js"></script>
+</body>
+</html>

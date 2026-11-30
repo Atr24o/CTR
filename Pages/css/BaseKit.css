@@ -194,6 +194,142 @@ header h1 a {
     opacity: 1;
 }
 
+.app-social-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    margin-right: 100px;
+    font: 14px Arial, Helvetica, sans-serif;
+}
+
+.app-social-nav a,
+.app-social-nav button {
+    box-sizing: border-box;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 50%;
+    background: transparent;
+    color: white;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.app-social-nav a:hover,
+.app-social-nav button:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.app-social-nav svg {
+    display: block;
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+}
+
+#app-notification-count {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    box-sizing: border-box;
+    display: inline-grid;
+    min-width: 18px;
+    height: 18px;
+    place-items: center;
+    padding: 0 3px;
+    border-radius: 12px;
+    background: #d84a3a;
+    color: white;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+#app-notification-count[hidden],
+.app-notification-panel[hidden] {
+    display: none;
+}
+
+.app-notification-panel {
+    position: absolute;
+    top: 72px;
+    right: 20px;
+    z-index: 1100;
+    box-sizing: border-box;
+    width: min(390px, calc(100vw - 24px));
+    max-height: min(70vh, 500px);
+    overflow-y: auto;
+    border: 1px solid rgba(81, 56, 48, 0.25);
+    border-radius: 12px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-raised);
+    color: var(--color-text);
+    font: 14px Arial, Helvetica, sans-serif;
+}
+
+.app-notification-heading {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px;
+    border-bottom: 1px solid rgba(81, 56, 48, 0.16);
+    background: var(--color-surface);
+}
+
+.app-notification-heading button {
+    border: 0;
+    background: none;
+    color: var(--color-primary-hover);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.app-notification-item {
+    display: grid;
+    gap: 5px;
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-bottom: 1px solid rgba(81, 56, 48, 0.1);
+    background: transparent;
+    color: var(--color-text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.app-notification-item:hover {
+    background: var(--color-surface-warm);
+}
+
+.app-notification-item.nao-lida {
+    border-left: 4px solid var(--color-primary);
+    background: #f5e8dc;
+}
+
+.app-notification-item small,
+.app-notification-empty {
+    color: var(--color-muted);
+}
+
+.app-notification-empty {
+    padding: 12px;
+}
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -212,6 +348,7 @@ textarea:focus-visible {
         min-height: 60px;
         height: auto;
         padding: 8px 16px;
+        flex-wrap: wrap;
     }
 
     header h1 {
@@ -222,6 +359,18 @@ textarea:focus-visible {
         top: 4px;
         right: 12px;
         transform: none;
+    }
+
+    .app-social-nav {
+        order: 2;
+        width: calc(100% - 70px);
+        justify-content: center;
+        margin: 6px 70px 0 0;
+    }
+
+    .app-notification-panel {
+        top: 108px;
+        right: 12px;
     }
 
     .mobile-back {

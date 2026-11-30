@@ -4,6 +4,9 @@ let equipeAtualDados = null;
 let trabalhos = [];
 let trabalhoSelecionado = null;
 let membrosEquipe = [];
+let assinaturaDetalhes = null;
+let sincronizacaoEmAndamento = false;
+let erroSincronizacaoRegistrado = false;
 
 document.addEventListener('DOMContentLoaded', inicializarTrabalhos);
 
@@ -12,14 +15,27 @@ async function inicializarTrabalhos() {
 
     usuarioAtual = storage.getUsuarioLogado();
     atualizarBotaoUsuario(usuarioAtual);
-    equipeAtual = localStorage.getItem('equipeAtual');
-    if (!equipeAtual) {
-        await alert('❌ Nenhuma equipe selecionada!');
-        window.location.href = 'Entrar_Equipes.html';
-        return;
-    }
 
     try {
+        const parametros = new URLSearchParams(window.location.search);
+        const trabalhoId = parametros.get('trabalho');
+        if (trabalhoId) {
+            const id = Number(trabalhoId);
+            if (!Number.isSafeInteger(id) || id <= 0) {
+                throw new Error('O trabalho informado na notificação é inválido.');
+            }
+            trabalhoSelecionado = await buscarTrabalho(id);
+            equipeAtual = String(trabalhoSelecionado.equipe_id);
+            localStorage.setItem('equipeAtual', equipeAtual);
+        } else {
+            equipeAtual = localStorage.getItem('equipeAtual');
+        }
+        if (!equipeAtual) {
+            await alert('❌ Nenhuma equipe selecionada!');
+            window.location.href = 'Entrar_Equipes.html';
+            return;
+        }
+
         [equipeAtualDados, membrosEquipe] = await Promise.all([
             apiRequest('/equipes/' + equipeAtual),
             apiRequest('/equipes/' + equipeAtual + '/membros')
@@ -27,6 +43,8 @@ async function inicializarTrabalhos() {
         configurarPermissoesEquipe();
         configurarEventos();
         await carregarTrabalhos();
+        iniciarSincronizacao();
+        if (trabalhoSelecionado) await abrirDetalhes(trabalhoSelecionado.id);
     } catch (error) {
         await alert('❌ Não foi possível carregar os trabalhos: ' + error.message);
     }
@@ -82,10 +100,70 @@ async function carregarTrabalhos() {
     renderizarTrabalhos();
 }
 
+function iniciarSincronizacao() {
+    window.setInterval(sincronizarAtualizacoes, 2000);
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') sincronizarAtualizacoes();
+    });
+}
+
+async function sincronizarAtualizacoes() {
+    if (sincronizacaoEmAndamento || document.visibilityState !== 'visible') return;
+    sincronizacaoEmAndamento = true;
+
+    try {
+        const trabalhosAtualizados = await apiRequest('/equipes/' + equipeAtual + '/trabalhos');
+        if (JSON.stringify(trabalhosAtualizados) !== JSON.stringify(trabalhos)) {
+            trabalhos = trabalhosAtualizados;
+            renderizarTrabalhos();
+        }
+
+        const modalDetalhes = document.getElementById('modal-detalhes');
+        if (trabalhoSelecionado && modalDetalhes && modalDetalhes.style.display !== 'none') {
+            const [trabalho, mensagens] = await Promise.all([
+                buscarTrabalho(trabalhoSelecionado.id),
+                apiRequest('/trabalhos/' + trabalhoSelecionado.id + '/mensagens')
+            ]);
+            const assinaturaNova = JSON.stringify({ trabalho, mensagens });
+            if (assinaturaNova !== assinaturaDetalhes) {
+                const campoMensagem = document.getElementById('texto-mensagem-trabalho');
+                const rascunhoMensagem = campoMensagem ? campoMensagem.value : '';
+                const estavaDigitando = campoMensagem && document.activeElement === campoMensagem;
+                const selecao = estavaDigitando
+                    ? [campoMensagem.selectionStart, campoMensagem.selectionEnd]
+                    : null;
+
+                trabalhoSelecionado = trabalho;
+                await renderizarDetalhes(trabalho, mensagens);
+
+                const campoMensagemAtualizado = document.getElementById('texto-mensagem-trabalho');
+                if (campoMensagemAtualizado) {
+                    campoMensagemAtualizado.value = rascunhoMensagem;
+                    if (estavaDigitando) {
+                        campoMensagemAtualizado.focus();
+                        campoMensagemAtualizado.setSelectionRange(selecao[0], selecao[1]);
+                    }
+                }
+            }
+        }
+        erroSincronizacaoRegistrado = false;
+    } catch (error) {
+        if (!erroSincronizacaoRegistrado) {
+            console.error('Não foi possível sincronizar os trabalhos em tempo real:', error);
+            erroSincronizacaoRegistrado = true;
+        }
+    } finally {
+        sincronizacaoEmAndamento = false;
+    }
+}
+
 function nomeResponsavel(trabalho) {
-    const membro = membrosEquipe.find(item =>
-        Number(item.usuario_id) === Number(trabalho.responsavel_id));
-    return membro && membro.usuario ? membro.usuario.nome : 'Membro da equipe';
+    const responsaveisIds = trabalho.responsaveis_ids || [trabalho.responsavel_id];
+    const nomes = responsaveisIds
+        .map(id => membrosEquipe.find(item => Number(item.usuario_id) === Number(id)))
+        .filter(membro => membro && membro.usuario)
+        .map(membro => membro.usuario.nome);
+    return nomes.length ? nomes.join(', ') : 'Membro da equipe';
 }
 
 function formatarData(valor) {
@@ -125,7 +203,11 @@ function renderizarTrabalhos() {
         const etapas = trabalho.etapas || [];
         const aprovadas = etapas.filter(etapa => etapa.status === 'aprovada').length;
         const aguardando = etapas.some(etapa => etapa.status === 'em_analise');
-        const souResponsavel = Number(trabalho.responsavel_id) === Number(usuarioAtual.id);
+        const responsaveisIds = trabalho.responsaveis_ids || [trabalho.responsavel_id];
+        const souResponsavel = responsaveisIds
+            .some(id => Number(id) === Number(usuarioAtual.id));
+        const temEtapaDisponivel = etapas.some(etapa =>
+            etapa.status !== 'aprovada' && etapa.status !== 'em_analise');
         const progresso = Math.max(0, Math.min(100, Number(trabalho.percentual) || 0));
         const card = document.createElement('article');
         card.className = 'trabalho-card';
@@ -136,7 +218,7 @@ function renderizarTrabalhos() {
                 <span class="status ${escaparHTML(status)}">${textoStatus(status)}</span>
             </div>
             <div class="trabalho-info">
-                <p><strong>Responsável:</strong> ${escaparHTML(nomeResponsavel(trabalho))}</p>
+                <p><strong>Responsáveis:</strong> ${escaparHTML(nomeResponsavel(trabalho))}</p>
                 <p><strong>Data de entrega:</strong> ${formatarData(trabalho.data_entrega)}</p>
                 <p><strong>Descrição:</strong> ${escaparHTML(trabalho.descricao)}</p>
                 <p><strong>Etapas aceitas:</strong> ${aprovadas} de ${etapas.length}</p>
@@ -153,10 +235,12 @@ function renderizarTrabalhos() {
         if (souResponsavel && trabalho.status !== 'concluido') {
             adicionarBotao(
                 acoes,
-                aguardando ? 'Aguardando revisão' : 'Atualizar status',
+                temEtapaDisponivel
+                    ? (aguardando ? 'Enviar outra etapa' : 'Atualizar status')
+                    : 'Aguardando revisão',
                 'btn-status',
                 () => atualizarStatus(trabalho.id),
-                aguardando
+                !temEtapaDisponivel
             );
         }
         if (ehLider()) {
@@ -248,7 +332,7 @@ async function renderizarDetalhes(trabalho, mensagens) {
 
     container.innerHTML = `
         <p><strong>Título:</strong> ${escaparHTML(trabalho.titulo)}</p>
-        <p><strong>Responsável:</strong> ${escaparHTML(nomeResponsavel(trabalho))}</p>
+        <p><strong>Responsáveis:</strong> ${escaparHTML(nomeResponsavel(trabalho))}</p>
         <p><strong>Data de entrega:</strong> ${formatarData(trabalho.data_entrega)}</p>
         <p><strong>Status:</strong> ${textoStatus(statusDoTrabalho(trabalho))}</p>
         <p><strong>Progresso aceito:</strong> ${Number(trabalho.percentual) || 0}%</p>
@@ -281,6 +365,7 @@ async function renderizarDetalhes(trabalho, mensagens) {
     if (formularioMensagem) {
         formularioMensagem.addEventListener('submit', evento => enviarMensagem(evento, trabalho.id));
     }
+    assinaturaDetalhes = JSON.stringify({ trabalho, mensagens });
 }
 
 function textoStatusEtapa(status) {
@@ -309,23 +394,22 @@ function formatarDataHora(valor) {
 async function atualizarStatus(trabalhoId) {
     try {
         const trabalho = await buscarTrabalho(trabalhoId);
-        const etapa = (trabalho.etapas || []).find(item => item.status !== 'aprovada');
-        if (!etapa) {
-            await alert('Todas as etapas deste trabalho já foram aprovadas.');
-            return;
-        }
-        if (etapa.status === 'em_analise') {
-            await alert('A etapa atual já está aguardando revisão do líder.');
+        const etapasDisponiveis = (trabalho.etapas || []).filter(item =>
+            item.status !== 'aprovada' && item.status !== 'em_analise');
+        if (!etapasDisponiveis.length) {
+            await alert('Todas as etapas já foram aprovadas ou estão aguardando revisão.');
             return;
         }
 
         trabalhoSelecionado = trabalho;
         const select = document.getElementById('etapa-envio-id');
         select.replaceChildren();
-        const option = document.createElement('option');
-        option.value = etapa.id;
-        option.textContent = etapa.nome;
-        select.appendChild(option);
+        etapasDisponiveis.forEach(etapa => {
+            const option = document.createElement('option');
+            option.value = etapa.id;
+            option.textContent = etapa.nome;
+            select.appendChild(option);
+        });
         document.getElementById('descricao-envio').value = '';
         document.getElementById('arquivo-envio').value = '';
         abrirModal('modal-envio-etapa');
