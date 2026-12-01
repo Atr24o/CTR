@@ -181,7 +181,7 @@ async function enviarTrabalho() {
     const etapas = etapasTrabalho.map(nome => nome.trim());
 
     // Validações
-    if (!titulo || titulo === 'teste') {
+    if (!titulo) {
         await alert('❌ Por favor, preencha o título do trabalho!');
         return;
     }
@@ -203,7 +203,7 @@ async function enviarTrabalho() {
         return;
     }
 
-    if (!descricao || descricao === 'teste') {
+    if (!descricao) {
         await alert('❌ Por favor, preencha a descrição do trabalho!');
         return;
     }
@@ -218,7 +218,7 @@ async function enviarTrabalho() {
 
     try {
         // Processa tags
-        const tagsArray = tags ? tags.split(',').map(t => t.trim()).filter(t => t !== '' && t !== 'teste') : [];
+        const tagsArray = tags ? tags.split(',').map(t => t.trim()).filter(t => t !== '') : [];
 
         // Processa anexos
         const dadosTrabalho = {
